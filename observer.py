@@ -121,8 +121,8 @@ class ThroneObserver:
             extracted_link = draft_data.get("new_link", "")
             source_tag = draft_data.get("source", model_name)
         elif hasattr(engine_AI, "step"):
-            # Совместимость со старым интерфейсом engine_AI.step, если он ещё не обновлён
-            temp_attention = state.attention + cost  # временно возвращаем, т.к. step списал бы повторно
+            # Совместимость со старым интерфейсом engine_AI.step
+            temp_attention = state.attention + cost
             state.attention = temp_attention
             res = engine_AI.step(
                 user_input=user_input,
@@ -134,7 +134,17 @@ class ThroneObserver:
                 model_name=model_name,
                 literature_context=lit_ctx
             )
-            return res.get("reply", "")
+            reply_text = res.get("reply", "")
+            if hasattr(current_attention_box, "update_box"):
+                state.attention_box = current_attention_box.update_box(
+                    current_tokens=state.get("attention_box", []),
+                    user_input=user_input,
+                    reply_text=reply_text,
+                    attention_level=state.attention,
+                    depth=depth
+                )
+            return reply_text
+
         else:
             raw_reply = f"[Трон без LLM] Принял сигнал: «{user_input}». Речевой процессор `engine_AI` отключён."
 
