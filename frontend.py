@@ -59,9 +59,10 @@ except Exception:
 def init_session_state():
     """Инициализация внутреннего состояния («метаболизма») системы."""
     if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {"role": "assistant", "content": "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"}
-        ]
+        st.session_state.messages = []
+    if "apperception_done" not in st.session_state:
+        st.session_state.apperception_done = False
+
     if "attention_box" not in st.session_state:
         st.session_state.attention_box = (
             current_attention_box.init_box()
@@ -245,4 +246,22 @@ def run_app():
     )
     init_session_state()
     provider_name, model_name, api_key, empathy_weight, depth_weight = render_sidebar()
+
+    # Первичная апперцепция при загрузке страницы (до первого вопроса пользователя)
+    if not st.session_state.apperception_done:
+        st.session_state.apperception_done = True
+        if hasattr(observer, "initial_apperception"):
+            with st.spinner("Первичная апперцепция: осмысляю память и формирую фокус..."):
+                first_thought = observer.initial_apperception(
+                    state=st.session_state,
+                    empathy=empathy_weight,
+                    depth=depth_weight,
+                    api_key=api_key,
+                    provider_name=provider_name,
+                    model_name=model_name
+                )
+        else:
+            first_thought = "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"
+        st.session_state.messages.append({"role": "assistant", "content": first_thought})
+
     render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight)
