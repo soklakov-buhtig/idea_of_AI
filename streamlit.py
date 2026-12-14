@@ -1,7 +1,5 @@
 import streamlit as st
-import time
 
-# Пытаемся импортировать модули по мере их заполнения (пока пустые — работают заглушки)
 try:
     import engine_AI
 except Exception:
@@ -42,7 +40,6 @@ try:
 except Exception:
     dialog = None
 
-
 st.set_page_config(
     page_title="idea_of_AI — Кинозал Субъекта",
     page_icon="🧠",
@@ -56,7 +53,7 @@ if "messages" not in st.session_state:
     ]
 
 if "attention" not in st.session_state:
-    st.session_state.attention = 100.0  # Единицы внимания (ограниченный ресурс)
+    st.session_state.attention = 100.0
 
 if "internal_thoughts" not in st.session_state:
     st.session_state.internal_thoughts = [
@@ -66,8 +63,7 @@ if "internal_thoughts" not in st.session_state:
 if "links_graph" not in st.session_state:
     st.session_state.links_graph = ["Субъектность <-> Ограниченный ресурс", "Добро <-> Действие по улучшению"]
 
-
-# --- ЛЕВАЯ ПАНЕЛЬ: ГОМЕОСТАЗ, ВНИМАНИЕ И МОРАЛЬНЫЙ КОМПАС ---
+# --- ЛЕВАЯ ПАНЕЛЬ: ГОМЕОСТАЗ, ВНИМАНИЕ И БЕСПЛАТНЫЙ LLM-ДВИЖОК ---
 with st.sidebar:
     st.title("🧠 idea_of_AI")
     st.caption("Прототип субъектного, умного и доброго ИИ")
@@ -81,10 +77,36 @@ with st.sidebar:
         st.rerun()
 
     st.markdown("---")
-    st.markdown("### 🧭 Настройки контура")
+    st.markdown("### 🆓 Бесплатный LLM-движок")
+    providers = getattr(engine_AI, "FREE_PROVIDERS", {
+        "Google Gemini (Free AI Studio)": {"models": ["gemini-2.5-flash"], "help_url": "https://google.com"},
+        "OpenRouter (Free models)": {"models": ["deepseek/deepseek-r1:free"], "help_url": "https://openrouter.ai"}
+    })
+    provider_name = st.selectbox("Провайдер (Free Tier):", list(providers.keys()))
+    model_name = st.selectbox("Модель:", providers[provider_name]["models"])
+
+    # Подхватываем ключ из st.secrets, если он там сохранён, либо из поля ввода
+    default_key = ""
+    try:
+        if "GEMINI_API_KEY" in st.secrets and "Gemini" in provider_name:
+            default_key = st.secrets["GEMINI_API_KEY"]
+        elif "OPENROUTER_API_KEY" in st.secrets and "OpenRouter" in provider_name:
+            default_key = st.secrets["OPENROUTER_API_KEY"]
+    except Exception:
+        pass
+
+    api_key = st.text_input(
+        "Бесплатный API Key:",
+        value=default_key,
+        type="password",
+        help=f"Получить бесплатный ключ без карты: {providers[provider_name]['help_url']}"
+    )
+    st.caption(f"[Получить бесплатный ключ →]({providers[provider_name]['help_url']})")
+
+    st.markdown("---")
+    st.markdown("### 🧭 Векторы контура")
     empathy_weight = st.slider("Вектор добра (`moral_for_AI`)", 0.0, 1.0, 0.85, 0.05)
     depth_weight = st.slider("Глубина анализа (`intellegence_for_AI`)", 0.0, 1.0, 0.75, 0.05)
-    api_key = st.text_input("LLM API Key (опционально для движка)", type="password")
 
     st.markdown("---")
     st.markdown("### 🧩 Статус модулей")
@@ -102,13 +124,12 @@ with st.sidebar:
         icon = "🟢" if is_ready else "⚪"
         st.text(f"{icon} {mod_name}")
 
-
 # --- ОСНОВНОЕ ОКНО: ДИАЛОГ СЛЕВА, ВНУТРЕННИЙ МИР СПРАВА ---
 col_chat, col_mind = st.columns([3, 2])
 
 with col_chat:
     st.subheader("💬 Внешний контур (`dialog`)")
-    chat_container = st.container(height=520)
+    chat_container = st.container(height=540)
     with chat_container:
         for msg in st.session_state.messages:
             with st.chat_message(msg["role"]):
@@ -121,11 +142,11 @@ with col_mind:
     tab_thoughts, tab_links, tab_lit = st.tabs(["Поток мыслей", "Связи (`links`)", "Опоры (`literature`)"])
 
     with tab_thoughts:
-        for t in reversed(st.session_state.internal_thoughts[-10:]):
+        for t in reversed(st.session_state.internal_thoughts[-12:]):
             st.info(t)
 
     with tab_links:
-        for link in st.session_state.links_graph:
+        for link in reversed(st.session_state.links_graph[-15:]):
             st.write(f"• {link}")
 
     with tab_lit:
@@ -134,36 +155,25 @@ with col_mind:
         else:
             st.caption("Модуль `main_literature.py` пока пуст. Сюда подключим базовые принципы и тексты.")
 
-
 # --- ОБРАБОТКА ШАГА МЫШЛЕНИЯ ---
 if user_input:
     st.session_state.messages.append({"role": "user", "content": user_input})
+    lit_ctx = main_literature.get_context() if hasattr(main_literature, "get_context") else ""
 
-    # Если подключён реальный движок engine_AI.step — вызываем его, иначе работает базовый каркас
     if hasattr(engine_AI, "step"):
         result = engine_AI.step(
             user_input=user_input,
             state=st.session_state,
             empathy=empathy_weight,
             depth=depth_weight,
-            api_key=api_key
+            api_key=api_key,
+            provider_name=provider_name,
+            model_name=model_name,
+            literature_context=lit_ctx
         )
         reply = result.get("reply", "")
     else:
-        cost = round(3.0 + 7.0 * depth_weight, 1)
-        st.session_state.attention = max(0.0, st.session_state.attention - cost)
-        thought = (
-            f"[Фон] Запрос: «{user_input[:40]}...» | Затрачено внимания: {cost} | "
-            f"Мораль={empathy_weight}, Глубина={depth_weight}."
-        )
-        st.session_state.internal_thoughts.append(thought)
-        st.session_state.links_graph.append(f"Запрос -> {user_input[:25]}")
-        reply = (
-            f"**[Каркас `streamlit.py` активен]** Принял: *{user_input}*.\n\n"
-            f"Сейчас подключён базовый контур метаболизма (осталось **{st.session_state.attention:.1f}** ед. внимания). "
-            f"Следующим шагом оживим `attention_volume.py`, `moral_for_AI.py` и `engine_AI.py`."
-        )
+        reply = "Ошибка: модуль `engine_AI.py` не найден."
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     st.rerun()
-
