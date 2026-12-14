@@ -1,4 +1,9 @@
 try:
+    import current_attention_box
+except Exception:
+    current_attention_box = None
+
+try:
     import observer
 except Exception:
     observer = None
@@ -52,6 +57,12 @@ def init_session_state():
         st.session_state.messages = [
             {"role": "assistant", "content": "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"}
         ]
+    if "attention_box" not in st.session_state:
+        st.session_state.attention_box = (
+            current_attention_box.init_box()
+            if hasattr(current_attention_box, "init_box")
+            else ["я", "существую", "во времени", "и пространстве"]
+        )
 
     if "attention" not in st.session_state:
         st.session_state.attention = 100.0
@@ -150,6 +161,11 @@ def render_sidebar():
 def render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight):
     """Отрисовка основного окна: внешний диалог и внутренний контур."""
     col_chat, col_mind = st.columns([3, 2])
+    
+        box_tokens = st.session_state.get("attention_box", ["я", "существую", "во времени", "и пространстве"])
+        st.caption(f"🎯 **Фокус внимания ({len(box_tokens)} / 30 токенов):**")
+        st.info(" • ".join(f"`{t}`" for t in box_tokens))
+
 
     with col_chat:
         st.subheader("💬 Внешний контур (`dialog`)")
