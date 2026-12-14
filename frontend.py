@@ -1,3 +1,7 @@
+try:
+    import observer
+except Exception:
+    observer = None
 
 import streamlit as st
 
