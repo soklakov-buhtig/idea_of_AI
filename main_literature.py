@@ -42,3 +42,19 @@ def get_context(user_input: str = "") -> str:
 
     return "\n\n".join(blocks)
 
+def list_sources() -> list[str]:
+    """Возвращает только список подключённых файлов опыта для вывода в интерфейс."""
+    sources = ["Базовые аксиомы субъекта (встроенные)"]
+
+    for fname in EXPERIENCE_FILES:
+        if os.path.exists(fname):
+            size_kb = max(1, round(os.path.getsize(fname) / 1024))
+            sources.append(f"📄 `{fname}` (~{size_kb} КБ)")
+
+    if os.path.isdir(LITERATURE_DIR):
+        for path in sorted(glob.glob(os.path.join(LITERATURE_DIR, "*.*"))):
+            if path.endswith((".txt", ".md")):
+                size_kb = max(1, round(os.path.getsize(path) / 1024))
+                sources.append(f"📁 `literature/{os.path.basename(path)}` (~{size_kb} КБ)")
+
+    return sources
