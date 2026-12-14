@@ -140,6 +140,8 @@ class ThroneObserver:
                 literature_context=lit_ctx
             )
             reply_text = res.get("reply", "")
+
+
             if hasattr(current_attention_box, "update_box"):
                 state.attention_box = current_attention_box.update_box(
                     current_tokens=state.get("attention_box", []),
@@ -148,7 +150,24 @@ class ThroneObserver:
                     attention_level=state.attention,
                     depth=depth
                 )
+
+            if hasattr(my_memory, "evaluate_and_update"):
+                def _llm_mem_judge(msgs):
+                    if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
+                        return engine_AI.run_keyless_gateway(msgs, model_name=model_name)
+                    if hasattr(engine_AI, "run_embedded_llm"):
+                        return engine_AI.run_embedded_llm(msgs)
+                    return ""
+
+                _, mem_note = my_memory.evaluate_and_update(
+                    user_input=user_input,
+                    reply_text=reply_text,
+                    llm_caller=_llm_mem_judge
+                )
+                state.internal_thoughts.append(f"[Память] {mem_note}")
+
             return reply_text
+
 
         else:
             raw_reply = f"[Трон без LLM] Принял сигнал: «{user_input}». Речевой процессор `engine_AI` отключён."
