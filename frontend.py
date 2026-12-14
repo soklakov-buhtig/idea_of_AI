@@ -127,9 +127,11 @@ def render_sidebar():
 
         st.markdown("---")
         st.markdown("### 🧩 Статус модулей")
+
         modules_status = {
+            "observer.py (Трон)": hasattr(observer, "observe_and_decide"),
             "frontend.py": True,
-            "engine_AI.py": hasattr(engine_AI, "step"),
+            "engine_AI.py": hasattr(engine_AI, "step") or hasattr(engine_AI, "generate_draft"),
             "attention_volume.py": hasattr(attention_volume, "allocate"),
             "moral_for_AI.py": hasattr(moral_for_AI, "evaluate"),
             "intellegence_for_AI.py": hasattr(intellegence_for_AI, "reason"),
@@ -179,22 +181,19 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
 
     if user_input:
         st.session_state.messages.append({"role": "user", "content": user_input})
-        lit_ctx = main_literature.get_context() if hasattr(main_literature, "get_context") else ""
 
-        if hasattr(engine_AI, "step"):
-            result = engine_AI.step(
+        if hasattr(observer, "observe_and_decide"):
+            reply = observer.observe_and_decide(
                 user_input=user_input,
                 state=st.session_state,
                 empathy=empathy_weight,
                 depth=depth_weight,
                 api_key=api_key,
                 provider_name=provider_name,
-                model_name=model_name,
-                literature_context=lit_ctx
+                model_name=model_name
             )
-            reply = result.get("reply", "")
         else:
-            reply = "Ошибка: модуль `engine_AI.py` не найден."
+            reply = "Ошибка: центральный модуль `observer.py` не найден."
 
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()
