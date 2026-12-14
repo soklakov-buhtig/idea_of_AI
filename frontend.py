@@ -1,4 +1,9 @@
 try:
+    import my_memory
+except Exception:
+    my_memory = None
+
+try:
     import current_attention_box
 except Exception:
     current_attention_box = None
