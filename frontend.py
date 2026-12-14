@@ -208,10 +208,13 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
                 st.write(f"• {link}")
 
         with tab_lit:
-            if hasattr(main_literature, "get_context"):
-                st.write(main_literature.get_context())
+            if hasattr(main_literature, "list_sources"):
+                st.caption("Подключённые опоры и файлы прожитого опыта:")
+                for item in main_literature.list_sources():
+                    st.write(f"• {item}")
             else:
-                st.caption("Модуль `main_literature.py` пока пуст. Сюда подключим базовые принципы и тексты.")
+                st.caption("Модуль `main_literature.py` пока пуст.")
+
 
     if user_input:
         st.session_state.messages.append({"role": "user", "content": user_input})
