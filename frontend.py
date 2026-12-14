@@ -98,6 +98,17 @@ def render_sidebar():
             st.session_state.internal_thoughts.append("Пауза: ресурс внимания восстановлен до 100%.")
             st.rerun()
 
+        if hasattr(my_memory, "load_memory"):
+            st.download_button(
+                label="💾 Скачать файл памяти (.txt)",
+                data=my_memory.load_memory(),
+                file_name="learned_experience.txt",
+                mime="text/plain",
+                use_container_width=True,
+                help="Скачай накопленную память после диалога и закинь в корень репозитория (или в папку literature/), чтобы main_literature.py подхватил её в будущем."
+            )
+
+        
         st.markdown("---")
         st.markdown("### 🆓 Бесплатный LLM-движок")
         providers = getattr(engine_AI, "FREE_PROVIDERS", {
