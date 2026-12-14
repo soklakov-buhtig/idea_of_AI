@@ -146,6 +146,7 @@ def render_sidebar():
 
         modules_status = {
             "observer.py (Трон)": hasattr(observer, "observe_and_decide"),
+            "my_memory.py": hasattr(my_memory, "load_memory"),
             "current_attention_box.py": hasattr(current_attention_box, "update_box"),
             "frontend.py": True,
             "engine_AI.py": hasattr(engine_AI, "step") or hasattr(engine_AI, "generate_draft"),
