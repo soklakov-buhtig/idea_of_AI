@@ -89,8 +89,9 @@ class ThroneObserver:
         )
 
         # 2. ФАЗА СБОРКИ КОНТЕКСТА («КАДР НА ЭКРАНЕ КИНОЗАЛА»)
-        lit_ctx = f"{box_prompt}\n{lit_ctx}".strip()
+
         lit_ctx = main_literature.get_context(user_input) if hasattr(main_literature, "get_context") else ""
+        lit_ctx = f"{box_prompt}\n{lit_ctx}".strip()
         active_links = (
             links_for_AI.retrieve(user_input, state.links_graph)
             if hasattr(links_for_AI, "retrieve")
