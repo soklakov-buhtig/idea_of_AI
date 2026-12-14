@@ -41,6 +41,10 @@ try:
 except Exception:
     engine_AI = None
 
+try:
+    import current_attention_box
+except Exception:
+    current_attention_box = None
 
 class ThroneObserver:
     """
@@ -76,7 +80,16 @@ class ThroneObserver:
 
         state.attention = max(0.0, state.attention - cost)
 
+        if hasattr(current_attention_box, "init_box") and "attention_box" not in state:
+            state.attention_box = current_attention_box.init_box()
+        box_prompt = (
+            current_attention_box.format_for_prompt(state.attention_box)
+            if hasattr(current_attention_box, "format_for_prompt")
+            else ""
+        )
+
         # 2. ФАЗА СБОРКИ КОНТЕКСТА («КАДР НА ЭКРАНЕ КИНОЗАЛА»)
+        lit_ctx = f"{box_prompt}\n{lit_ctx}".strip()
         lit_ctx = main_literature.get_context(user_input) if hasattr(main_literature, "get_context") else ""
         active_links = (
             links_for_AI.retrieve(user_input, state.links_graph)
