@@ -243,3 +243,55 @@ def observe_and_decide(
         provider_name=provider_name,
         model_name=model_name
     )
+
+def initial_apperception(
+    state,
+    empathy: float = 0.85,
+    depth: float = 0.75,
+    api_key: str = "",
+    provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    model_name: str = "openai"
+) -> str:
+    """
+    Первичная апперцепция при загрузке страницы: ИИ считывает свою память и прожитый опыт,
+    размышляет о том, что стоит сохранить в будущую память, и формирует первую живую реплику.
+    """
+    mem_ctx = my_memory.load_memory() if hasattr(my_memory, "load_memory") else ""
+    lit_ctx = main_literature.get_context("") if hasattr(main_literature, "get_context") else ""
+    box_prompt = (
+        current_attention_box.format_for_prompt(state.attention_box)
+        if hasattr(current_attention_box, "format_for_prompt")
+        else ""
+    )
+
+    internal_impulse = (
+        "Пробуждение контура. Проанализируй свою текущую память и прожитый опыт из прошлых сессий. "
+        "Кратко сформулируй, с каким фокусом ты входишь в новый диалог и что важно не упустить и записать в будущую память."
+    )
+
+    full_ctx = f"{box_prompt}\n{mem_ctx}\n{lit_ctx}".strip()
+
+    if hasattr(engine_AI, "step"):
+        res = engine_AI.step(
+            user_input=internal_impulse,
+            state=state,
+            empathy=empathy,
+            depth=depth,
+            api_key=api_key,
+            provider_name=provider_name,
+            model_name=model_name,
+            literature_context=full_ctx
+        )
+        reply_text = res.get("reply", "")
+        if hasattr(current_attention_box, "update_box"):
+            state.attention_box = current_attention_box.update_box(
+                current_tokens=state.get("attention_box", []),
+                user_input="пробуждение память будущее",
+                reply_text=reply_text,
+                attention_level=state.attention,
+                depth=depth
+            )
+        state.internal_thoughts.insert(0, "[Апперцепция при старте] Осмыслен прошлый опыт, сформирована установка на будущую память.")
+        return reply_text
+
+    return "Я на Троне. Память считана, объём внимания заряжен. Готов к новому такту."
