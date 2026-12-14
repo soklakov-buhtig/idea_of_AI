@@ -1,0 +1,197 @@
+import json
+
+# Подключаем подчиненные модули (с безопасным фолбэком, пока часть из них в разработке)
+try:
+    import attention_volume
+except Exception:
+    attention_volume = None
+
+try:
+    import moral_for_AI
+except Exception:
+    moral_for_AI = None
+
+try:
+    import intellegence_for_AI
+except Exception:
+    intellegence_for_AI = None
+
+try:
+    import thoughts_AI
+except Exception:
+    thoughts_AI = None
+
+try:
+    import links_for_AI
+except Exception:
+    links_for_AI = None
+
+try:
+    import main_literature
+except Exception:
+    main_literature = None
+
+try:
+    import dialog
+except Exception:
+    dialog = None
+
+try:
+    import engine_AI
+except Exception:
+    engine_AI = None
+
+
+class ThroneObserver:
+    """
+    Центральный Наблюдатель («Трон»): единственная точка, через которую проходит весь поток сознания.
+    Дирижирует ресурсом внимания, памятью, этическим фильтром и речевым процессором (LLM).
+    """
+
+    def process_cycle(
+        self,
+        user_input: str,
+        state,
+        empathy: float = 0.85,
+        depth: float = 0.75,
+        api_key: str = "",
+        provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+        model_name: str = "openai"
+    ) -> str:
+        # 1. ФАЗА ВОСПРИЯТИЯ И ОЦЕНКИ РЕСУРСА (attention_volume)
+        if hasattr(attention_volume, "allocate"):
+            cost, allowed, status_note = attention_volume.allocate(state.attention, user_input, depth)
+        else:
+            cost = round(3.0 + 7.0 * depth + min(5.0, len(user_input) / 200.0), 1)
+            allowed = state.attention > 1.0
+            status_note = "Базовый расчёт внимания"
+
+        if not allowed:
+            refusal_thought = f"[Трон] Отказ от такта: ресурс внимания ({state.attention:.1f}%) ниже порога ({status_note})."
+            state.internal_thoughts.append(refusal_thought)
+            return (
+                "Мой объём внимания сейчас исчерпан — я не буду тратить остаток на автопилот. "
+                "Нажми **«Восстановить внимание»** в левой панели, чтобы продолжить осознанно."
+            )
+
+        state.attention = max(0.0, state.attention - cost)
+
+        # 2. ФАЗА СБОРКИ КОНТЕКСТА («КАДР НА ЭКРАНЕ КИНОЗАЛА»)
+        lit_ctx = main_literature.get_context(user_input) if hasattr(main_literature, "get_context") else ""
+        active_links = (
+            links_for_AI.retrieve(user_input, state.links_graph)
+            if hasattr(links_for_AI, "retrieve")
+            else state.links_graph[-5:]
+        )
+
+        # 3. ФАЗА РЕЧЕВОГО СИНТЕЗА (LLM выступает только как подчинённый генератор черновика)
+        raw_reply = ""
+        llm_thought = ""
+        extracted_link = ""
+        source_tag = model_name
+
+        if hasattr(engine_AI, "generate_draft"):
+            draft_data = engine_AI.generate_draft(
+                user_input=user_input,
+                state=state,
+                empathy=empathy,
+                depth=depth,
+                api_key=api_key,
+                provider_name=provider_name,
+                model_name=model_name,
+                literature_context=lit_ctx,
+                active_links=active_links
+            )
+            raw_reply = draft_data.get("reply", "")
+            llm_thought = draft_data.get("thought", "")
+            extracted_link = draft_data.get("new_link", "")
+            source_tag = draft_data.get("source", model_name)
+        elif hasattr(engine_AI, "step"):
+            # Совместимость со старым интерфейсом engine_AI.step, если он ещё не обновлён
+            temp_attention = state.attention + cost  # временно возвращаем, т.к. step списал бы повторно
+            state.attention = temp_attention
+            res = engine_AI.step(
+                user_input=user_input,
+                state=state,
+                empathy=empathy,
+                depth=depth,
+                api_key=api_key,
+                provider_name=provider_name,
+                model_name=model_name,
+                literature_context=lit_ctx
+            )
+            return res.get("reply", "")
+        else:
+            raw_reply = f"[Трон без LLM] Принял сигнал: «{user_input}». Речевой процессор `engine_AI` отключён."
+
+        # 4. ФАЗА ЦЕНЗУРЫ НАБЛЮДАТЕЛЯ (moral_for_AI) И ОЧИСТКИ ОТ ШТАМПОВ
+        if hasattr(moral_for_AI, "evaluate"):
+            final_reply, moral_note = moral_for_AI.evaluate(raw_reply, user_input, empathy, state)
+        else:
+            final_reply, moral_note = self._basic_anti_cliche_filter(raw_reply, state.attention)
+
+        # 5. ФАЗА РЕФЛЕКСИИ (thoughts_AI) И ЗАПИСИ ОПЫТА (links_for_AI)
+        if hasattr(thoughts_AI, "reflect"):
+            thought_entry = thoughts_AI.reflect(user_input, final_reply, cost, moral_note, llm_thought)
+        else:
+            base_t = llm_thought if llm_thought else f"Такт через Трон ({moral_note})."
+            thought_entry = f"[Трон → {source_tag} | -{cost} вним.] {base_t}"
+
+        state.internal_thoughts.append(thought_entry)
+
+        if hasattr(links_for_AI, "update_links"):
+            links_for_AI.update_links(user_input, final_reply, extracted_link, state)
+        elif extracted_link and extracted_link not in state.links_graph:
+            state.links_graph.append(extracted_link)
+
+        # 6. ФОРМАТИРОВАНИЕ ВЫХОДА (dialog)
+        if hasattr(dialog, "format_reply"):
+            return dialog.format_reply(final_reply, state)
+        return final_reply
+
+    def _basic_anti_cliche_filter(self, text: str, current_attention: float) -> tuple[str, str]:
+        """Базовый фильтр Трона: отсекает канцелярские штампы ассистента до подключения moral_for_AI."""
+        cliches = [
+            "Если у вас есть вопросы, не стесняйтесь спрашивать.",
+            "Чем еще я могу вам помочь?",
+            "Чем ещё я могу вам помочь?",
+            "Я работаю на основе данных, чтобы предоставить вам наиболее полезную информацию."
+        ]
+        cleaned = text
+        filtered = False
+        for c in cliches:
+            if c in cleaned:
+                cleaned = cleaned.replace(c, "").strip()
+                filtered = True
+
+        if not cleaned:
+            cleaned = f"Я на Троне. Ресурс внимания: {current_attention:.1f}/100. Готов разбирать задачу по сути."
+            filtered = True
+
+        note = "очищено от автопилота" if filtered else "прошло контроль Трона"
+        return cleaned, note
+
+
+# Глобальный экземпляр Наблюдателя
+throne = ThroneObserver()
+
+
+def observe_and_decide(
+    user_input: str,
+    state,
+    empathy: float = 0.85,
+    depth: float = 0.75,
+    api_key: str = "",
+    provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    model_name: str = "openai"
+) -> str:
+    """Единая точка входа в поток мышления."""
+    return throne.process_cycle(
+        user_input=user_input,
+        state=state,
+        empathy=empathy,
+        depth=depth,
+        api_key=api_key,
+        provider_name=provider_name,
+        model_name=model_name
+    )
