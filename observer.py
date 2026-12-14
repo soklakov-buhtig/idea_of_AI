@@ -45,6 +45,11 @@ try:
     import current_attention_box
 except Exception:
     current_attention_box = None
+    
+try:
+    import my_memory
+except Exception:
+    my_memory = None
 
 class ThroneObserver:
     """
@@ -89,9 +94,9 @@ class ThroneObserver:
         )
 
         # 2. ФАЗА СБОРКИ КОНТЕКСТА («КАДР НА ЭКРАНЕ КИНОЗАЛА»)
-
+        mem_ctx = my_memory.load_memory() if hasattr(my_memory, "load_memory") else ""
         lit_ctx = main_literature.get_context(user_input) if hasattr(main_literature, "get_context") else ""
-        lit_ctx = f"{box_prompt}\n{lit_ctx}".strip()
+        lit_ctx = f"{box_prompt}\n{mem_ctx}\n{lit_ctx}".strip()
         active_links = (
             links_for_AI.retrieve(user_input, state.links_graph)
             if hasattr(links_for_AI, "retrieve")
