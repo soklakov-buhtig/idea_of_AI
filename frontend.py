@@ -141,6 +141,7 @@ def render_sidebar():
 
         modules_status = {
             "observer.py (Трон)": hasattr(observer, "observe_and_decide"),
+            "current_attention_box.py": hasattr(current_attention_box, "update_box"),
             "frontend.py": True,
             "engine_AI.py": hasattr(engine_AI, "step") or hasattr(engine_AI, "generate_draft"),
             "attention_volume.py": hasattr(attention_volume, "allocate"),
@@ -157,14 +158,14 @@ def render_sidebar():
 
         return provider_name, model_name, api_key, empathy_weight, depth_weight
 
-
 def render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight):
     """Отрисовка основного окна: внешний диалог и внутренний контур."""
+    box_tokens = st.session_state.get("attention_box", ["я", "существую", "во времени", "и пространстве"])
+    st.caption(f"🎯 **Фокус внимания ({len(box_tokens)} / 30 токенов):**")
+    st.info(" • ".join(f"`{t}`" for t in box_tokens))
+
     col_chat, col_mind = st.columns([3, 2])
-    
-        box_tokens = st.session_state.get("attention_box", ["я", "существую", "во времени", "и пространстве"])
-        st.caption(f"🎯 **Фокус внимания ({len(box_tokens)} / 30 токенов):**")
-        st.info(" • ".join(f"`{t}`" for t in box_tokens))
+
 
 
     with col_chat:
