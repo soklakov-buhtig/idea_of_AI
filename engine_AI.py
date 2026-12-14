@@ -30,32 +30,36 @@ FREE_PROVIDERS = {
 
 @st.cache_resource(show_spinner="Загружаю встроенную резервную нейросеть Qwen2.5-0.5B...")
 def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
-    """Кэширует компактную LLM в памяти контейнера (Вариант 2)."""
+    """Кэширует компактную LLM в памяти контейнера в компактном формате bfloat16 (~480 МБ)."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
     import torch
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
-        torch_dtype=torch.float32,
+        torch_dtype=torch.bfloat16,
         low_cpu_mem_usage=True
     )
+    model.eval()
     return tokenizer, model
 
 def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct") -> str:
-    """Генерация ответа локальной моделью внутри Streamlit Cloud."""
+    """Генерация ответа локальной моделью внутри Streamlit Cloud без утечек памяти."""
+    import torch
     tokenizer, model = load_embedded_llm(model_id)
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     inputs = tokenizer([text], return_tensors="pt")
-    outputs = model.generate(
-        **inputs,
-        max_new_tokens=320,
-        temperature=0.7,
-        do_sample=True,
-        pad_token_id=tokenizer.eos_token_id
-    )
+    with torch.no_grad():
+        outputs = model.generate(
+            **inputs,
+            max_new_tokens=220,
+            temperature=0.7,
+            do_sample=True,
+            pad_token_id=tokenizer.eos_token_id
+        )
     generated_ids = outputs[0][len(inputs.input_ids[0]):]
     return tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
+
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     """Обращение к открытому шлюзу без API-ключа (Вариант 1)."""
