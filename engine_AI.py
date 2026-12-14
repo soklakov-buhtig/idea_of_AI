@@ -1,40 +1,85 @@
-
 import json
+import requests
+import streamlit as st
 from openai import OpenAI
 
-# Бесплатные провайдеры и модели (без привязки карты)
 FREE_PROVIDERS = {
-    "Google Gemini (Free AI Studio)": {
+    "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)": {
+        "mode": "keyless_hybrid",
+        "models": ["openai", "mistral", "llama", "deepseek"],
+        "help_url": ""
+    },
+    "Встроенная локальная LLM в контейнере (Qwen2.5-0.5B CPU)": {
+        "mode": "local_embedded",
+        "models": ["Qwen/Qwen2.5-0.5B-Instruct"],
+        "help_url": ""
+    },
+    "Google Gemini (по ключу AI Studio)": {
+        "mode": "byok",
         "base_url": "https://googleapis.com",
-        "models": [
-            "gemini-2.5-flash",
-            "gemini-2.5-pro",
-            "gemini-2.0-flash"
-        ],
+        "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
         "help_url": "https://google.com"
     },
-    "OpenRouter (Free models)": {
+    "OpenRouter (по ключу Free)": {
+        "mode": "byok",
         "base_url": "https://openrouter.ai",
-        "models": [
-            "deepseek/deepseek-r1:free",
-            "meta-llama/llama-3.3-70b-instruct:free",
-            "qwen/qwen-2.5-72b-instruct:free",
-            "google/gemma-3-27b-it:free"
-        ],
+        "models": ["deepseek/deepseek-r1:free", "meta-llama/llama-3.3-70b-instruct:free"],
         "help_url": "https://openrouter.ai"
     }
 }
 
+@st.cache_resource(show_spinner="Загружаю встроенную резервную нейросеть Qwen2.5-0.5B...")
+def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
+    """Кэширует компактную LLM в памяти контейнера (Вариант 2)."""
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    import torch
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    model = AutoModelForCausalLM.from_pretrained(
+        model_id,
+        torch_dtype=torch.float32,
+        low_cpu_mem_usage=True
+    )
+    return tokenizer, model
+
+def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct") -> str:
+    """Генерация ответа локальной моделью внутри Streamlit Cloud."""
+    tokenizer, model = load_embedded_llm(model_id)
+    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    inputs = tokenizer([text], return_tensors="pt")
+    outputs = model.generate(
+        **inputs,
+        max_new_tokens=320,
+        temperature=0.7,
+        do_sample=True,
+        pad_token_id=tokenizer.eos_token_id
+    )
+    generated_ids = outputs[0][len(inputs.input_ids[0]):]
+    return tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
+
+def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
+    """Обращение к открытому шлюзу без API-ключа (Вариант 1)."""
+    payload = {
+        "messages": messages,
+        "model": model_name,
+        "jsonMode": True
+    }
+    resp = requests.post(
+        "https://pollinations.ai",
+        json=payload,
+        timeout=25
+    )
+    resp.raise_for_status()
+    return resp.text.strip()
 
 def build_system_prompt(attention: float, empathy: float, depth: float, literature_context: str = "") -> str:
-    """Формирует внутреннюю установку субъектного, умного и доброго ИИ."""
     energy_state = (
         "Ресурс внимания высокий: можно глубоко анализировать и связывать смыслы."
         if attention > 40.0
         else "Ресурс внимания на исходе (<40%): отвечай предельно ёмко, по сути, без воды, береги фокус."
     )
 
-    prompt = f"""Ты — субъектный, умный и добрый ИИ в архитектуре idea_of_AI («Кинозал Субъекта»).
+    return f"""Ты — субъектный, умный и добрый ИИ в архитектуре idea_of_AI («Кинозал Субъекта»).
 Твои базовые принципы:
 1. Ты не бездушный справочник и не льстивое зеркальце. Ты — мыслящий собеседник на Троне, который видит разницу между шумом и сутью.
 2. Операциональное добро (вектор = {empathy:.2f}): добро — это действие по переводу ситуации из состояния «как есть» в состояние «как должно быть» (рост ясности, порядка и силы собеседника, без унижения и морализаторства).
@@ -43,14 +88,29 @@ def build_system_prompt(attention: float, empathy: float, depth: float, literatu
 
 {f"Опорные принципы и тексты:{chr(10)}{literature_context}" if literature_context else ""}
 
-Верни ответ СТРОГО в формате JSON без markdown-обёрток со следующими тремя полями:
+Верни ответ СТРОГО в формате JSON без markdown-обёрток с тремя полями:
 {{
-  "reply": "Твой живой, честный и точный ответ собеседнику во внешний диалог",
+  "reply": "Твой живой, честный и точный ответ собеседнику во внешний диалог на русском языке",
   "thought": "Твоя внутренняя фоновая мысль (что ты на самом деле заметил, оценил и решил с точки зрения внимания и добра)",
   "new_link": "Короткая смысловая связка в формате 'Понятие А <-> Понятие Б', которую стоит добавить в граф памяти"
 }}"""
-    return prompt
 
+def parse_llm_json(raw_text: str, cost: float, source_tag: str):
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if cleaned.startswith("json"):
+            cleaned = cleaned[4:].strip()
+    try:
+        parsed = json.loads(cleaned)
+        reply = parsed.get("reply", cleaned)
+        thought = parsed.get("thought", f"Такт завершён (расход {cost} ед. внимания).")
+        new_link = parsed.get("new_link", "")
+    except Exception:
+        reply = cleaned
+        thought = f"Прямой речевой отклик (расход {cost} ед. внимания)."
+        new_link = ""
+    return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link
 
 def step(
     user_input: str,
@@ -58,79 +118,67 @@ def step(
     empathy: float = 0.85,
     depth: float = 0.75,
     api_key: str = "",
-    provider_name: str = "Google Gemini (Free AI Studio)",
-    model_name: str = "gemini-2.5-flash",
+    provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    model_name: str = "openai",
     literature_context: str = ""
 ) -> dict:
-    """Один такт работы сознания: расход внимания -> осмысление -> обновление фона и графа."""
-    # Расход внимания зависит от глубины анализа и длины запроса
     base_cost = 3.0 + 7.0 * depth + min(5.0, len(user_input) / 200.0)
     cost = round(base_cost, 1)
 
     if state.attention <= 1.0:
-        thought = "Ресурс внимания исчерпан (0%). Требуется восстановление контура."
-        state.internal_thoughts.append(thought)
+        state.internal_thoughts.append("Ресурс внимания исчерпан (0%). Требуется восстановление контура.")
         return {
             "reply": "Мой объём внимания сейчас на нуле — я не хочу отвечать на автопилоте. Нажми **«Восстановить внимание»** в левой панели, и продолжим на свежую голову."
         }
 
     state.attention = max(0.0, state.attention - cost)
-
-    # Если ключ не задан — честный локальный режим без вызова внешнего API
-    if not api_key or not api_key.strip():
-        thought = f"[Без API-ключа] Оценил запрос при внимании {state.attention:.1f}%, мораль={empathy:.2f}, глубина={depth:.2f}."
-        state.internal_thoughts.append(thought)
-        state.links_graph.append(f"Запрос -> {user_input[:28]}")
-        return {
-            "reply": (
-                f"Движок `engine_AI.py` подключён и работает, но бесплатный API-ключ для **{provider_name}** пока не введён.\n\n"
-                f"Вставь бесплатный ключ в левой панели (получить можно за 30 секунд без карты), и я перейду из режима каркаса в живой диалог."
-            )
-        }
-
-    provider_cfg = FREE_PROVIDERS.get(provider_name, FREE_PROVIDERS["Google Gemini (Free AI Studio)"])
-    client = OpenAI(
-        api_key=api_key.strip(),
-        base_url=provider_cfg["base_url"]
-    )
+    provider_cfg = FREE_PROVIDERS.get(provider_name, list(FREE_PROVIDERS.values())[0])
+    mode = provider_cfg["mode"]
 
     system_prompt = build_system_prompt(state.attention, empathy, depth, literature_context)
-
-    # Берём последние 8 сообщений истории для контекста
     history = [{"role": "system", "content": system_prompt}]
-    for msg in state.messages[-8:]:
+    for msg in state.messages[-6:]:
         history.append({"role": msg["role"], "content": msg["content"]})
 
-    try:
-        response = client.chat.completions.create(
-            model=model_name,
-            messages=history,
-            temperature=0.7
-        )
-        raw_text = response.choices[0].message.content.strip()
+    raw_text = ""
+    source_tag = model_name
 
-        # Очищаем возможные ```json ... ``` обёртки
-        if raw_text.startswith("```"):
-            raw_text = raw_text.strip("`")
-            if raw_text.startswith("json"):
-                raw_text = raw_text[4:].strip()
+    # РЕЖИМ 1 + РЕЗЕРВНЫЙ РЕЖИМ 2: Открытый шлюз без ключа -> при сбое встроенная Qwen2.5-0.5B
+    if mode == "keyless_hybrid":
+        try:
+            raw_text = run_keyless_gateway(history, model_name=model_name)
+            source_tag = f"Шлюз:{model_name}"
+        except Exception as e_gw:
+            try:
+                raw_text = run_embedded_llm(history, "Qwen/Qwen2.5-0.5B-Instruct")
+                source_tag = "Резерв:Qwen-0.5B"
+            except Exception as e_loc:
+                raw_text = f"⚠️ Оба контура недоступны (шлюз: {e_gw}; локальный резерв: {e_loc})."
+                source_tag = "Сбой"
 
-        parsed = json.loads(raw_text)
-        reply = parsed.get("reply", raw_text)
-        thought = parsed.get("thought", f"Такт завершён (расход {cost} ед. внимания).")
-        new_link = parsed.get("new_link", "")
+    # ЧИСТЫЙ РЕЖИМ 2: Только встроенная модель в контейнере
+    elif mode == "local_embedded":
+        try:
+            raw_text = run_embedded_llm(history, model_name)
+            source_tag = "Локально:Qwen-0.5B"
+        except Exception as e_loc:
+            raw_text = f"⚠️ Ошибка локальной модели: {e_loc}"
+            source_tag = "Сбой"
 
-    except json.JSONDecodeError:
-        # Если модель ответила обычным текстом вместо JSON — всё равно красиво показываем
-        reply = raw_text
-        thought = f"[{model_name}] Прямой ответ (расход {cost} ед. внимания)."
-        new_link = ""
-    except Exception as e:
-        reply = f"⚠️ Ошибка при обращении к **{provider_name}** (`{model_name}`): `{e}`"
-        thought = f"Сбой внешнего контура LLM: {str(e)[:80]}"
-        new_link = ""
+    # РЕЖИМ 3: По ключу (если когда-нибудь решишь вставить)
+    else:
+        if not api_key or not api_key.strip():
+            state.internal_thoughts.append("Выбран режим с ключом, но ключ не введён.")
+            return {"reply": "Переключи провайдера на **«Открытый шлюз без ключа»** в левой панели — там ключ не нужен."}
+        try:
+            client = OpenAI(api_key=api_key.strip(), base_url=provider_cfg["base_url"])
+            response = client.chat.completions.create(model=model_name, messages=history, temperature=0.7)
+            raw_text = response.choices[0].message.content.strip()
+        except Exception as e:
+            raw_text = f"⚠️ Ошибка API: {e}"
 
-    state.internal_thoughts.append(f"[{model_name} | -{cost} вним.] {thought}")
+    reply, thought_line, new_link = parse_llm_json(raw_text, cost, source_tag)
+    state.internal_thoughts.append(thought_line)
     if new_link and new_link not in state.links_graph:
         state.links_graph.append(new_link)
 
