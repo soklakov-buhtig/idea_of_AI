@@ -183,3 +183,6 @@ def step(
         state.links_graph.append(new_link)
 
     return {"reply": reply}
+
+# Автоматический прогрев локальной модели при старте сервера/импорте модуля
+load_embedded_llm()
