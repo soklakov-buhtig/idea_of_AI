@@ -95,13 +95,18 @@ with st.sidebar:
     except Exception:
         pass
 
-    api_key = st.text_input(
-        "Бесплатный API Key:",
-        value=default_key,
-        type="password",
-        help=f"Получить бесплатный ключ без карты: {providers[provider_name]['help_url']}"
-    )
-    st.caption(f"[Получить бесплатный ключ →]({providers[provider_name]['help_url']})")
+    api_key = ""
+    if providers[provider_name].get("mode") == "byok":
+        api_key = st.text_input(
+            "API Key:",
+            value=default_key,
+            type="password",
+            help=f"Получить ключ: {providers[provider_name]['help_url']}"
+        )
+        st.caption(f"[Получить ключ →]({providers[provider_name]['help_url']})")
+    else:
+        st.caption("✅ Ключ не требуется — работает сразу.")
+
 
     st.markdown("---")
     st.markdown("### 🧭 Векторы контура")
