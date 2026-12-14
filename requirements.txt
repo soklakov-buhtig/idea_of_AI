@@ -5,3 +5,6 @@ plotly
 networkx
 requests
 openai
+transformers
+torch
+accelerate
