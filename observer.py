@@ -69,6 +69,17 @@ class ThroneObserver:
             return ""
 
         fname, file_text = next_item
+
+
+        # Ревизия по Бритве Оккама: не плодим сущности и не тратим LLM на дубликаты
+        if hasattr(RAM, "check_redundancy"):
+            is_red, _, red_reason = RAM.check_redundancy(fname, file_text)
+            if is_red:
+                RAM.mark_file_processed(fname)
+                return f"Файл `{fname}` признан избыточным ({red_reason}) — рекомендован к удалению"
+
+
+        
         current_ram = RAM.read_ram()
 
         prompt = [
@@ -263,6 +274,17 @@ def initial_apperception(
         state.internal_thoughts.insert(
             0, f"[Полная апперцепция] Переварено файлов архива в RAM: {processed_count}."
         )
+        recs = RAM.get_redundant_recommendations(limit=3) if hasattr(RAM, "get_redundant_recommendations") else []
+        if recs:
+            rec_lines = "\n".join(f"• `{r['file']}` — {r['reason']}" for r in recs)
+            prune_header = (
+                f"🧹 **Ревизия долговременной памяти (Бритва Оккама):** рекомендую удалить из архива:\n"
+                f"{rec_lines}\n\n"
+            )
+            reply_text = prune_header + reply_text
+
+
+        
         return reply_text
 
     return f"Я на Троне. Переварено файлов в RAM: {processed_count}. О чём подумаем?"
