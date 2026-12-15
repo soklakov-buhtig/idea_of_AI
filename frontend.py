@@ -1,4 +1,10 @@
 try:
+    import RAM
+except Exception:
+    RAM = None
+
+
+try:
     import my_memory
 except Exception:
     my_memory = None
