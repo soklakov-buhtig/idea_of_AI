@@ -87,3 +87,32 @@ def mark_file_processed(filename: str):
     init_ram()
     if filename not in st.session_state.ram_processed_files:
         st.session_state.ram_processed_files.append(filename)
+
+def register_missing_file(filename: str, context_hint: str = ""):
+    """Добавляет файл из заглушки в очередь рекомендаций на дополнение."""
+    init_ram()
+    if "ram_missing_files" not in st.session_state:
+        st.session_state.ram_missing_files = {}
+    if filename not in st.session_state.ram_missing_files:
+        st.session_state.ram_missing_files[filename] = context_hint.strip()
+
+def get_missing_recommendations() -> dict[str, str]:
+    """Возвращает словарь {имя_файла: описание_из_заглушки} файлов, которые стоит создать в первую очередь."""
+    init_ram()
+    return st.session_state.get("ram_missing_files", {})
+
+def save_generated_file(filename: str, content: str):
+    """Сохраняет сгенерированный ИИ файл в буфер для скачивания из интерфейса."""
+    init_ram()
+    if "ram_generated_files" not in st.session_state:
+        st.session_state.ram_generated_files = {}
+    st.session_state.ram_generated_files[filename] = content.strip() + "\n"
+    # Убираем из очереди недостающих, так как он уже сгенерирован
+    if "ram_missing_files" in st.session_state and filename in st.session_state.ram_missing_files:
+        del st.session_state.ram_missing_files[filename]
+
+def get_generated_files() -> dict[str, str]:
+    """Возвращает словарь {имя_файла: содержимое} готовых новых файлов."""
+    init_ram()
+    return st.session_state.get("ram_generated_files", {})
+
