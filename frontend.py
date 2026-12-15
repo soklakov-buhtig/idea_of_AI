@@ -220,7 +220,9 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
             if hasattr(main_literature, "list_sources"):
                 st.caption("Подключённые опоры и файлы прожитого опыта:")
                 done_list = RAM.get_processed_files() if hasattr(RAM, "get_processed_files") else []
-                for item in main_literature.list_sources(done_list):
+                red_list = [r["file"] for r in RAM.get_redundant_recommendations(20)] if hasattr(RAM, "get_redundant_recommendations") else []
+                for item in main_literature.list_sources(done_list, red_list):
+
                     st.write(f"• {item}")
             else:
                 st.caption("Модуль `main_literature.py` пока пуст.")
