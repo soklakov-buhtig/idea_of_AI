@@ -228,12 +228,22 @@ def initial_apperception(
     depth: float = 0.75,
     api_key: str = "",
     provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
-    model_name: str = "openai"
+    model_name: str = "openai",
+    progress_callback=None
 ) -> str:
-    """Первичная апперцепция при загрузке страницы: сжимает первый файл архива в RAM.py."""
-    ram_note = throne.consolidate_one_archive_file(provider_name, model_name)
-    if ram_note:
-        state.internal_thoughts.append(f"[RAM] {ram_note}")
+    """
+    Полное пробуждение при загрузке страницы: по одному переваривает ВСЕ файлы архива в RAM.py,
+    обновляет прогресс-бар и формирует первую живую реплику на основе сжатого опыта.
+    """
+    processed_count = 0
+    while True:
+        note = throne.consolidate_one_archive_file(provider_name, model_name)
+        if not note:
+            break
+        processed_count += 1
+        state.internal_thoughts.append(f"[RAM {processed_count}] {note}")
+        if progress_callback:
+            progress_callback(processed_count, note)
 
     ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
     box_prompt = (
@@ -243,8 +253,8 @@ def initial_apperception(
     )
 
     internal_impulse = (
-        "Пробуждение контура. Проанализируй свою оперативную память (RAM) и сформулируй в 2 коротких предложениях, "
-        "с каким фокусом ты входишь в новый диалог."
+        "Пробуждение контура завершено. Весь архив опыта сжат в оперативную память (RAM). "
+        "Сформулируй в 2–3 коротких живых предложениях, с каким фокусом и выводами ты входишь в новый диалог."
     )
 
     full_ctx = f"{box_prompt}\n{ram_ctx}".strip()
@@ -269,7 +279,9 @@ def initial_apperception(
                 attention_level=state.attention,
                 depth=depth
             )
-        state.internal_thoughts.insert(0, "[Апперцепция при старте] Архив сжат в RAM, сформирован фокус.")
+        state.internal_thoughts.insert(
+            0, f"[Полная апперцепция] Переварено файлов архива в RAM: {processed_count}."
+        )
         return reply_text
 
-    return "Я на Троне. Оперативная память (RAM) готова. О чём подумаем?"
+    return f"Я на Троне. Переварено файлов в RAM: {processed_count}. О чём подумаем?"
