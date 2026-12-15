@@ -61,6 +61,47 @@ class ThroneObserver:
     Центральный Наблюдатель («Трон»): единственная точка, через которую проходит весь поток сознания.
     Дирижирует ресурсом внимания, памятью, этическим фильтром и речевым процессором (LLM).
     """
+    def _consolidate_one_archive_file(self, provider_name: str, model_name: str) -> str:
+        """Берёт ОДИН файл из архива main_literature, сжимает через LLM и перезаписывает RAM.py."""
+        if not (hasattr(RAM, "read_ram") and hasattr(main_literature, "get_next_unprocessed_file")):
+            return ""
+
+        next_item = main_literature.get_next_unprocessed_file(RAM.get_processed_files())
+        if not next_item:
+            return ""
+
+        fname, file_text = next_item
+        current_ram = RAM.read_ram()
+
+        prompt = [
+            {
+                "role": "system",
+                "content": (
+                    "Ты — модуль консолидации памяти. Объедини текущую оперативную память и новые факты из файла архива "
+                    "в единую компактную выжимку (максимум 5–7 коротких пунктов без повторов и воды)."
+                )
+            },
+            {
+                "role": "user",
+                "content": f"Текущая RAM:\n{current_ram}\n\nНовый файл архива ({fname}):\n{file_text[:1800]}"
+            }
+        ]
+
+        try:
+            if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
+                new_ram = engine_AI.run_keyless_gateway(prompt, model_name=model_name)
+            elif hasattr(engine_AI, "run_embedded_llm"):
+                new_ram = engine_AI.run_embedded_llm(prompt)
+            else:
+                new_ram = f"{current_ram}\n• Из {fname}: {file_text[:300]}"
+
+            if new_ram and len(new_ram.strip()) > 15:
+                RAM.write_ram(new_ram)
+            RAM.mark_file_processed(fname)
+            return f"Файл `{fname}` сжат через LLM и перезаписан в RAM.py"
+        except Exception:
+            RAM.mark_file_processed(fname)
+            return f"Файл `{fname}` отмечен как прочитанный"
 
     def process_cycle(
         self,
