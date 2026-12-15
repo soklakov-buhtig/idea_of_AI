@@ -164,10 +164,10 @@ class ThroneObserver:
             if hasattr(current_attention_box, "format_for_prompt")
             else ""
         )
-
-        step_notes, _ = self.run_three_file_cycle(user_input, provider_name, model_name)
-        for n in step_notes:
-            state.internal_thoughts.append(f"[Библиотека] {n}")
+        for pass_idx in range(1, 6):
+            step_notes, _ = self.run_three_file_cycle(user_input, provider_name, model_name)
+            for n in step_notes:
+                state.internal_thoughts.append(f"[Цикл {pass_idx}/5] {n}")
 
         ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
         lit_ctx = f"{box_prompt}\n{ram_ctx}".strip()
@@ -243,18 +243,28 @@ def initial_apperception(
     progress_callback=None
 ) -> str:
     """Первичная апперцепция: 3-файловый проход по библиотеке, сжатие в RAM и генерация первых 2 файлов."""
-    def _on_step(idx, total, fname, stage):
-        if progress_callback:
-            progress_callback(idx, total, fname, stage)
+    chunk_text = ""
+    all_notes = []
 
-    step_notes, chunk_text = throne.run_three_file_cycle(
-        query_text="психология внимание наблюдатель память субъект",
-        provider_name=provider_name,
-        model_name=model_name,
-        status_hook=_on_step
-    )
-    for n in step_notes:
-        state.internal_thoughts.append(f"[Старт] {n}")
+    for pass_idx in range(1, 6):
+        def _on_step(idx, total, fname, stage, p=pass_idx):
+            if progress_callback:
+                progress_callback(p, 5, fname, f"проход {p}/5, шаг {idx}/3 — {stage}")
+
+        step_notes, last_text = throne.run_three_file_cycle(
+            query_text="психология внимание наблюдатель память субъект",
+            provider_name=provider_name,
+            model_name=model_name,
+            status_hook=_on_step
+        )
+        if last_text:
+            chunk_text = last_text
+        all_notes.extend(step_notes)
+        for n in step_notes:
+            state.internal_thoughts.append(f"[Старт {pass_idx}/5] {n}")
+
+    step_notes = all_notes
+
 
     if hasattr(current_attention_box, "update_box") and chunk_text:
         state.attention_box = current_attention_box.update_box(
