@@ -184,6 +184,14 @@ def render_sidebar():
 
         return provider_name, model_name, api_key, empathy_weight, depth_weight
 
+def render_attention_box(placeholder):
+    """Отрисовка живого бокса внимания (3–30 токенов)."""
+    box_tokens = st.session_state.get("attention_box", ["я", "существую", "во времени", "и пространстве"])
+    with placeholder.container():
+        st.caption(f"🎯 **Фокус внимания ({len(box_tokens)} / 30 токенов):**")
+        st.info(" • ".join(f"`{t}`" for t in box_tokens))
+
+
 def render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight, box_placeholder=None):
     """Отрисовка основного окна: внешний диалог и внутренний контур."""
     if box_placeholder is None:
@@ -260,15 +268,23 @@ def run_app():
     init_session_state()
     provider_name, model_name, api_key, empathy_weight, depth_weight = render_sidebar()
 
+    # Выводим бокс внимания с самой первой секунды запуска
+    box_placeholder = st.empty()
+    render_attention_box(box_placeholder)
+
     # Первичная апперцепция при загрузке страницы (до первого вопроса пользователя)
     if not st.session_state.apperception_done:
         st.session_state.apperception_done = True
         if hasattr(observer, "initial_apperception"):
             status_box = st.empty()
+            prog_bar = st.progress(0)
             status_box.info("🌅 Полное пробуждение: начинаю пошаговое чтение архива в RAM...")
 
-            def _on_progress(idx, note):
-                status_box.info(f"🌅 Читаю архив опыта (файл #{idx}): {note}...")
+            def _on_progress(idx, total, fname, stage):
+                pct = int((idx / max(1, total)) * 100) if total > 0 else 50
+                prog_bar.progress(min(100, pct))
+                status_box.info(f"🌅 Пробуждение ({idx}/{total}): `{fname}` — {stage}")
+                render_attention_box(box_placeholder)
 
             first_thought = observer.initial_apperception(
                 state=st.session_state,
@@ -279,10 +295,12 @@ def run_app():
                 model_name=model_name,
                 progress_callback=_on_progress
             )
+            prog_bar.empty()
             status_box.empty()
+            render_attention_box(box_placeholder)
         else:
             first_thought = "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"
         st.session_state.messages.append({"role": "assistant", "content": first_thought})
 
+    render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight, box_placeholder)
 
-    render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight)
