@@ -59,29 +59,28 @@ except Exception:
 class ThroneObserver:
     """Центральный Наблюдатель («Трон»): дирижирует вниманием, RAM.py, моралью и LLM."""
 
-    def consolidate_one_archive_file(self, provider_name: str, model_name: str) -> str:
-        """Берёт ОДИН необработанный файл из архива main_literature, сжимает через LLM и перезаписывает RAM.py."""
+    def consolidate_one_archive_file(self, provider_name: str, model_name: str, status_hook=None) -> tuple[str, str]:
+        """Берёт ОДИН файл из архива, проверяет по Бритве Оккама и сжимает в RAM.py."""
         if not (hasattr(RAM, "read_ram") and hasattr(main_literature, "get_next_unprocessed_file")):
-            return ""
+            return "", ""
 
         next_item = main_literature.get_next_unprocessed_file(RAM.get_processed_files())
         if not next_item:
-            return ""
+            return "", ""
 
         fname, file_text = next_item
 
-
-        # Ревизия по Бритве Оккама: не плодим сущности и не тратим LLM на дубликаты
+        # Ревизия по Бритве Оккама: дубликаты отсекаем мгновенно
         if hasattr(RAM, "check_redundancy"):
             is_red, _, red_reason = RAM.check_redundancy(fname, file_text)
             if is_red:
                 RAM.mark_file_processed(fname)
-                return f"Файл `{fname}` признан избыточным ({red_reason}) — рекомендован к удалению"
+                return f"Файл `{fname}` признан избыточным ({red_reason}) — рекомендован к удалению", file_text
 
+        if status_hook:
+            status_hook(fname, "сжимаю через нейросеть в RAM...")
 
-        
         current_ram = RAM.read_ram()
-
         prompt = [
             {
                 "role": "system",
@@ -92,18 +91,12 @@ class ThroneObserver:
             },
             {
                 "role": "user",
-                "content": f"Текущая RAM:\n{current_ram}\n\nНовый файл архива ({fname}):\n{file_text[:1800]}"
+                "content": f"Текущая RAM:\n{current_ram}\n\nНовый файл архива ({fname}):\n{file_text[:1500]}"
             }
         ]
 
         new_ram = ""
-        if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
-            try:
-                new_ram = engine_AI.run_keyless_gateway(prompt, model_name=model_name)
-            except Exception:
-                new_ram = ""
-
-        if not new_ram and hasattr(engine_AI, "run_embedded_llm"):
+        if hasattr(engine_AI, "run_embedded_llm"):
             try:
                 new_ram = engine_AI.run_embedded_llm(prompt)
             except Exception:
@@ -112,10 +105,11 @@ class ThroneObserver:
         if new_ram and len(new_ram.strip()) > 15:
             RAM.write_ram(new_ram)
             RAM.mark_file_processed(fname)
-            return f"Файл `{fname}` сжат в RAM.py"
+            return f"Файл `{fname}` сжат в RAM.py", new_ram
 
         RAM.mark_file_processed(fname)
-        return f"Файл `{fname}` отмечен прочитанным"
+        return f"Файл `{fname}` отмечен прочитанным", file_text
+
 
     def process_cycle(
         self,
