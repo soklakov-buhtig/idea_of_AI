@@ -143,7 +143,8 @@ class ThroneObserver:
         )
 
         # Консолидируем 1 файл из архива в RAM.py и подаём ТОЛЬКО лёгкий контекст RAM
-        ram_note = self.consolidate_one_archive_file(provider_name, model_name)
+#        ram_note = self.consolidate_one_archive_file(provider_name, model_name)
+        ram_note, _ = self.consolidate_one_archive_file(provider_name, model_name)
         if ram_note:
             state.internal_thoughts.append(f"[RAM] {ram_note}")
 
@@ -217,19 +218,39 @@ def initial_apperception(
     model_name: str = "openai",
     progress_callback=None
 ) -> str:
-    """
-    Полное пробуждение при загрузке страницы: по одному переваривает ВСЕ файлы архива в RAM.py,
-    обновляет прогресс-бар и формирует первую живую реплику на основе сжатого опыта.
-    """
+    """Полное пробуждение: переваривает архив в RAM.py и вживую обновляет бокс внимания."""
+    total_files = len(main_literature._find_all_archive_files()) if hasattr(main_literature, "_find_all_archive_files") else 0
     processed_count = 0
+
     while True:
-        note = throne.consolidate_one_archive_file(provider_name, model_name)
+        current_idx = processed_count + 1
+
+        def _on_start(fname, stage):
+            if progress_callback:
+                progress_callback(current_idx, total_files, fname, stage)
+
+        note, chunk_text = throne.consolidate_one_archive_file(provider_name, model_name, status_hook=_on_start)
         if not note:
             break
+
         processed_count += 1
-        state.internal_thoughts.append(f"[RAM {processed_count}] {note}")
+        state.internal_thoughts.append(f"[RAM {processed_count}/{total_files}] {note}")
+
+        # Обновляем токены в боксе внимания прямо на каждом прочитанном файле
+        if hasattr(current_attention_box, "update_box") and chunk_text:
+            state.attention_box = current_attention_box.update_box(
+                current_tokens=state.get("attention_box", []),
+                user_input=chunk_text[:300],
+                reply_text=note,
+                attention_level=state.attention,
+                depth=depth
+            )
+
         if progress_callback:
-            progress_callback(processed_count, note)
+            progress_callback(processed_count, total_files, note, "готово")
+
+    if progress_callback:
+        progress_callback(total_files, total_files, "RAM.py", "формирую стартовую мысль...")
 
     ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
     box_prompt = (
@@ -242,7 +263,6 @@ def initial_apperception(
         "Пробуждение контура завершено. Весь архив опыта сжат в оперативную память (RAM). "
         "Сформулируй в 2–3 коротких живых предложениях, с каким фокусом и выводами ты входишь в новый диалог."
     )
-
     full_ctx = f"{box_prompt}\n{ram_ctx}".strip()
 
     if hasattr(engine_AI, "step"):
@@ -266,7 +286,7 @@ def initial_apperception(
                 depth=depth
             )
         state.internal_thoughts.insert(
-            0, f"[Полная апперцепция] Переварено файлов архива в RAM: {processed_count}."
+            0, f"[Полная апперцепция] Переварено файлов архива в RAM: {processed_count}/{total_files}."
         )
         if hasattr(my_memory, "evaluate_and_update"):
             my_memory.evaluate_and_update(
@@ -274,7 +294,6 @@ def initial_apperception(
                 reply_text=reply_text
             )
         recs = RAM.get_redundant_recommendations(limit=3) if hasattr(RAM, "get_redundant_recommendations") else []
-
         if recs:
             rec_lines = "\n".join(f"• `{r['file']}` — {r['reason']}" for r in recs)
             prune_header = (
@@ -283,8 +302,7 @@ def initial_apperception(
             )
             reply_text = prune_header + reply_text
 
-
-        
         return reply_text
 
-    return f"Я на Троне. Переварено файлов в RAM: {processed_count}. О чём подумаем?"
+    return f"Я на Троне. Переварено файлов в RAM: {processed_count}/{total_files}. О чём подумаем?"
+
