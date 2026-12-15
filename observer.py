@@ -60,10 +60,7 @@ class ThroneObserver:
     """Центральный Наблюдатель («Трон»): дирижирует вниманием, RAM.py, моралью и LLM."""
 
     def run_three_file_cycle(self, query_text: str, provider_name: str, model_name: str, status_hook=None) -> tuple[list[str], str]:
-        """
-        За один такт считывает строго 3 файла (Главный каталог -> Книга книг -> Книга/Опыт),
-        обновляет RAM, фиксирует заглушки к дополнению и генерирует до 2 новых файлов.
-        """
+        """Считывает строго 3 файла по каталогу, обновляет RAM и синтезирует до 2 файлов из заглушек."""
         notes = []
         if not (hasattr(RAM, "read_ram") and hasattr(main_literature, "navigate_three_files")):
             return notes, ""
@@ -76,16 +73,12 @@ class ThroneObserver:
                 status_hook(idx, len(steps), fname, "читаю узел библиотеки...")
             RAM.mark_file_processed(fname)
             notes.append(f"[Шаг {idx}/3] Прочитан `{fname}`")
-            # В RAM сжимаем только содержательный 3-й файл (или 2-й, если 3-го ещё нет)
             if idx == len(steps) and idx >= 2:
                 combined_chunk = ftext
 
-        # Регистрируем найденные заглушки в очередь рекомендаций
         for m_file, m_hint in missing_stubs:
             if hasattr(RAM, "register_missing_file"):
                 RAM.register_missing_file(m_file, m_hint)
-
-        # Сжимаем целевой узел в RAM.py
         if combined_chunk:
             current_ram = RAM.read_ram()
             prompt = [
@@ -106,15 +99,13 @@ class ThroneObserver:
                     new_ram = engine_AI.run_embedded_llm(prompt)
                     if new_ram and len(new_ram.strip()) > 15:
                         RAM.write_ram(new_ram)
-                        notes.append("RAM.py перезаписана на основе 3-файлового перехода")
+                        notes.append("RAM.py перезаписана по 3-файловому переходу")
                 except Exception:
                     pass
 
-        # Генерируем до 2 новых файлов для обнаруженных заглушек
         if hasattr(RAM, "get_missing_recommendations") and hasattr(engine_AI, "run_embedded_llm"):
             missing_map = RAM.get_missing_recommendations()
-            to_generate = list(missing_map.items())[:2]
-            for g_file, g_hint in to_generate:
+            for g_file, g_hint in list(missing_map.items())[:2]:
                 if status_hook:
                     status_hook(3, 3, g_file, "синтезирую новый файл для библиотеки...")
                 gen_prompt = [
@@ -141,7 +132,6 @@ class ThroneObserver:
                     pass
 
         return notes, combined_chunk
-
 
     def process_cycle(
         self,
@@ -175,14 +165,12 @@ class ThroneObserver:
             else ""
         )
 
-        # Консолидируем 1 файл из архива в RAM.py и подаём ТОЛЬКО лёгкий контекст RAM
-        ram_note, _ = self.consolidate_one_archive_file(provider_name, model_name)
-        if ram_note:
-            state.internal_thoughts.append(f"[RAM] {ram_note}")
+        step_notes, _ = self.run_three_file_cycle(user_input, provider_name, model_name)
+        for n in step_notes:
+            state.internal_thoughts.append(f"[Библиотека] {n}")
 
         ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
         lit_ctx = f"{box_prompt}\n{ram_ctx}".strip()
-
         if hasattr(engine_AI, "step"):
             state.attention = state.attention + cost
             res = engine_AI.step(
@@ -220,7 +208,6 @@ class ThroneObserver:
         return f"[Трон без LLM] Принял сигнал: «{user_input}»."
 
 
-
 throne = ThroneObserver()
 
 
@@ -255,39 +242,30 @@ def initial_apperception(
     model_name: str = "openai",
     progress_callback=None
 ) -> str:
-    """Полное пробуждение: переваривает архив в RAM.py и вживую обновляет бокс внимания."""
-    total_files = len(main_literature._find_all_archive_files()) if hasattr(main_literature, "_find_all_archive_files") else 0
-    processed_count = 0
-
-    while True:
-        current_idx = processed_count + 1
-
-        def _on_start(fname, stage):
-            if progress_callback:
-                progress_callback(current_idx, total_files, fname, stage)
-
-        note, chunk_text = throne.consolidate_one_archive_file(provider_name, model_name, status_hook=_on_start)
-        if not note:
-            break
-
-        processed_count += 1
-        state.internal_thoughts.append(f"[RAM {processed_count}/{total_files}] {note}")
-
-        # Обновляем токены в боксе внимания прямо на каждом прочитанном файле
-        if hasattr(current_attention_box, "update_box") and chunk_text:
-            state.attention_box = current_attention_box.update_box(
-                current_tokens=state.get("attention_box", []),
-                user_input=chunk_text[:300],
-                reply_text=note,
-                attention_level=state.attention,
-                depth=depth
-            )
-
+    """Первичная апперцепция: 3-файловый проход по библиотеке, сжатие в RAM и генерация первых 2 файлов."""
+    def _on_step(idx, total, fname, stage):
         if progress_callback:
-            progress_callback(processed_count, total_files, note, "готово")
+            progress_callback(idx, total, fname, stage)
 
-    if progress_callback:
-        progress_callback(total_files, total_files, "RAM.py", "формирую стартовую мысль...")
+    step_notes, chunk_text = throne.run_three_file_cycle(
+        query_text="психология внимание наблюдатель память субъект",
+        provider_name=provider_name,
+        model_name=model_name,
+        status_hook=_on_step
+    )
+    for n in step_notes:
+        state.internal_thoughts.append(f"[Старт] {n}")
+
+    if hasattr(current_attention_box, "update_box") and chunk_text:
+        state.attention_box = current_attention_box.update_box(
+            current_tokens=state.get("attention_box", []),
+            user_input=chunk_text[:300],
+            reply_text=" ".join(step_notes),
+            attention_level=state.attention,
+            depth=depth
+        )
+        if progress_callback:
+            progress_callback(3, 3, "RAM.py", "обновляю фокус и формирую мысль...")
 
     ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
     box_prompt = (
@@ -297,8 +275,8 @@ def initial_apperception(
     )
 
     internal_impulse = (
-        "Пробуждение контура завершено. Весь архив опыта сжат в оперативную память (RAM). "
-        "Сформулируй в 2–3 коротких живых предложениях, с каким фокусом и выводами ты входишь в новый диалог."
+        "Пробуждение контура завершено. Ты прошёл 3 узла библиотеки и обновил оперативную память (RAM). "
+        "Сформулируй в 2–3 коротких живых предложениях, с каким фокусом ты входишь в диалог."
     )
     full_ctx = f"{box_prompt}\n{ram_ctx}".strip()
 
@@ -317,29 +295,29 @@ def initial_apperception(
         if hasattr(current_attention_box, "update_box"):
             state.attention_box = current_attention_box.update_box(
                 current_tokens=state.get("attention_box", []),
-                user_input="пробуждение память будущее",
+                user_input="пробуждение библиотека память",
                 reply_text=reply_text,
                 attention_level=state.attention,
                 depth=depth
             )
-        state.internal_thoughts.insert(
-            0, f"[Полная апперцепция] Переварено файлов архива в RAM: {processed_count}/{total_files}."
-        )
         if hasattr(my_memory, "evaluate_and_update"):
             my_memory.evaluate_and_update(
                 user_input="[Пробуждение контура]",
                 reply_text=reply_text
             )
-        recs = RAM.get_redundant_recommendations(limit=3) if hasattr(RAM, "get_redundant_recommendations") else []
-        if recs:
-            rec_lines = "\n".join(f"• `{r['file']}` — {r['reason']}" for r in recs)
-            prune_header = (
-                f"🧹 **Ревизия долговременной памяти (Бритва Оккама):** рекомендую удалить из архива:\n"
-                f"{rec_lines}\n\n"
+
+        gen_files = RAM.get_generated_files() if hasattr(RAM, "get_generated_files") else {}
+        missing_map = RAM.get_missing_recommendations() if hasattr(RAM, "get_missing_recommendations") else {}
+        rec_items = list(gen_files.keys()) + list(missing_map.keys())
+        if rec_items:
+            rec_lines = "\n".join(f"• `{f}`" for f in rec_items[:4])
+            header = (
+                f"📚 **Ревизия библиотеки познания:** в первую очередь рекомендую дополнить файлы:\n"
+                f"{rec_lines}\n"
+                f"*(Первые {len(gen_files)} уже сгенерированы — кнопки скачивания в левой панели)*\n\n"
             )
-            reply_text = prune_header + reply_text
+            reply_text = header + reply_text
 
         return reply_text
 
-    return f"Я на Троне. Переварено файлов в RAM: {processed_count}/{total_files}. О чём подумаем?"
-
+    return "Я на Троне. Трёхфайловый проход по библиотеке завершён. О чём подумаем?"
