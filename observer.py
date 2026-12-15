@@ -119,6 +119,7 @@ class ThroneObserver:
         depth: float = 0.75,
         api_key: str = "",
         provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+        on_attention_update=None,
         model_name: str = "openai"
     ) -> str:
         if hasattr(attention_volume, "allocate"):
@@ -141,6 +142,17 @@ class ThroneObserver:
             if hasattr(current_attention_box, "format_for_prompt")
             else ""
         )
+            if hasattr(current_attention_box, "update_box"):
+                state.attention_box = current_attention_box.update_box(
+                    current_tokens=state.get("attention_box", []),
+                    user_input=user_input,
+                    reply_text=reply_text,
+                    attention_level=state.attention,
+                    on_attention_update=on_attention_update,
+                    depth=depth
+                )
+                if on_attention_update:
+                    on_attention_update()
 
         # Консолидируем 1 файл из архива в RAM.py и подаём ТОЛЬКО лёгкий контекст RAM
 #        ram_note = self.consolidate_one_archive_file(provider_name, model_name)
@@ -196,6 +208,7 @@ def observe_and_decide(
     depth: float = 0.75,
     api_key: str = "",
     provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    on_attention_update=None,
     model_name: str = "openai"
 ) -> str:
     return throne.process_cycle(
@@ -205,6 +218,7 @@ def observe_and_decide(
         depth=depth,
         api_key=api_key,
         provider_name=provider_name,
+        on_attention_update=on_attention_update,
         model_name=model_name
     )
 
