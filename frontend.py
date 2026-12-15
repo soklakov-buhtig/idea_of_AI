@@ -116,6 +116,19 @@ def render_sidebar():
                 help="Скачай накопленную память после диалога и закинь в корень репозитория (или в папку literature/), чтобы main_literature.py подхватил её в будущем."
             )
 
+        if hasattr(RAM, "get_generated_files"):
+            gen_files = RAM.get_generated_files()
+            if gen_files:
+                st.caption("📚 **Новые файлы для библиотеки (готовы к загрузке):**")
+                for g_name, g_content in gen_files.items():
+                    st.download_button(
+                        label=f"📥 Скачать {g_name}",
+                        data=g_content,
+                        file_name=g_name,
+                        mime="text/plain",
+                        key=f"dl_gen_{g_name}_{len(st.session_state.messages)}",
+                        use_container_width=True
+                    )
 
         
         st.markdown("---")
