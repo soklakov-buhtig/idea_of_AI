@@ -34,14 +34,21 @@ def get_next_unprocessed_file(processed_list: list[str]) -> tuple[str, str] | No
                 continue
     return None
 
-def list_sources(processed_list: list[str] | None = None) -> list[str]:
-    """Возвращает список файлов архива с отметкой, какие уже сжаты в RAM."""
+def list_sources(processed_list: list[str] | None = None, redundant_list: list[str] | None = None) -> list[str]:
+    """Возвращает список файлов архива с отметкой статуса в RAM и кандидатов на удаление."""
     processed = processed_list or []
+    redundant = redundant_list or []
     sources = ["Оперативная область `RAM.py` (активна в ОЗУ)"]
 
     for path in _find_all_archive_files():
         size_kb = max(1, round(os.path.getsize(path) / 1024))
-        status = "✅ в RAM" if path in processed else "⏳ в очереди"
+        if path in redundant:
+            status = "🗑️ лишний (можно удалить)"
+        elif path in processed:
+            status = "✅ в RAM"
+        else:
+            status = "⏳ в очереди"
         sources.append(f"📄 `{path}` (~{size_kb} КБ) — {status}")
 
     return sources
+
