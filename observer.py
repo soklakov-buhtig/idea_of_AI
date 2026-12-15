@@ -59,56 +59,88 @@ except Exception:
 class ThroneObserver:
     """Центральный Наблюдатель («Трон»): дирижирует вниманием, RAM.py, моралью и LLM."""
 
-    def consolidate_one_archive_file(self, provider_name: str, model_name: str, status_hook=None) -> tuple[str, str]:
-        """Берёт ОДИН файл из архива, проверяет по Бритве Оккама и сжимает в RAM.py."""
-        if not (hasattr(RAM, "read_ram") and hasattr(main_literature, "get_next_unprocessed_file")):
-            return "", ""
+    def run_three_file_cycle(self, query_text: str, provider_name: str, model_name: str, status_hook=None) -> tuple[list[str], str]:
+        """
+        За один такт считывает строго 3 файла (Главный каталог -> Книга книг -> Книга/Опыт),
+        обновляет RAM, фиксирует заглушки к дополнению и генерирует до 2 новых файлов.
+        """
+        notes = []
+        if not (hasattr(RAM, "read_ram") and hasattr(main_literature, "navigate_three_files")):
+            return notes, ""
 
-        next_item = main_literature.get_next_unprocessed_file(RAM.get_processed_files())
-        if not next_item:
-            return "", ""
+        steps, missing_stubs = main_literature.navigate_three_files(query_text, RAM.get_processed_files())
+        combined_chunk = ""
 
-        fname, file_text = next_item
-
-        # Ревизия по Бритве Оккама: дубликаты отсекаем мгновенно
-        if hasattr(RAM, "check_redundancy"):
-            is_red, _, red_reason = RAM.check_redundancy(fname, file_text)
-            if is_red:
-                RAM.mark_file_processed(fname)
-                return f"Файл `{fname}` признан избыточным ({red_reason}) — рекомендован к удалению", file_text
-
-        if status_hook:
-            status_hook(fname, "сжимаю через нейросеть в RAM...")
-
-        current_ram = RAM.read_ram()
-        prompt = [
-            {
-                "role": "system",
-                "content": (
-                    "Ты — модуль консолидации памяти. Объедини текущую оперативную память и новые факты из файла архива "
-                    "в единую компактную выжимку (максимум 5–7 коротких пунктов на русском языке без повторов и воды)."
-                )
-            },
-            {
-                "role": "user",
-                "content": f"Текущая RAM:\n{current_ram}\n\nНовый файл архива ({fname}):\n{file_text[:1500]}"
-            }
-        ]
-
-        new_ram = ""
-        if hasattr(engine_AI, "run_embedded_llm"):
-            try:
-                new_ram = engine_AI.run_embedded_llm(prompt)
-            except Exception:
-                new_ram = ""
-
-        if new_ram and len(new_ram.strip()) > 15:
-            RAM.write_ram(new_ram)
+        for idx, (fname, ftext) in enumerate(steps, start=1):
+            if status_hook:
+                status_hook(idx, len(steps), fname, "читаю узел библиотеки...")
             RAM.mark_file_processed(fname)
-            return f"Файл `{fname}` сжат в RAM.py", new_ram
+            notes.append(f"[Шаг {idx}/3] Прочитан `{fname}`")
+            # В RAM сжимаем только содержательный 3-й файл (или 2-й, если 3-го ещё нет)
+            if idx == len(steps) and idx >= 2:
+                combined_chunk = ftext
 
-        RAM.mark_file_processed(fname)
-        return f"Файл `{fname}` отмечен прочитанным", file_text
+        # Регистрируем найденные заглушки в очередь рекомендаций
+        for m_file, m_hint in missing_stubs:
+            if hasattr(RAM, "register_missing_file"):
+                RAM.register_missing_file(m_file, m_hint)
+
+        # Сжимаем целевой узел в RAM.py
+        if combined_chunk:
+            current_ram = RAM.read_ram()
+            prompt = [
+                {
+                    "role": "system",
+                    "content": (
+                        "Ты — модуль консолидации памяти. Объедини текущую оперативную память и ключевые смыслы "
+                        "из прочитанного узла библиотеки в компактную выжимку (5–7 коротких пунктов без повторов)."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": f"Текущая RAM:\n{current_ram}\n\nНовый материал:\n{combined_chunk[:1500]}"
+                }
+            ]
+            if hasattr(engine_AI, "run_embedded_llm"):
+                try:
+                    new_ram = engine_AI.run_embedded_llm(prompt)
+                    if new_ram and len(new_ram.strip()) > 15:
+                        RAM.write_ram(new_ram)
+                        notes.append("RAM.py перезаписана на основе 3-файлового перехода")
+                except Exception:
+                    pass
+
+        # Генерируем до 2 новых файлов для обнаруженных заглушек
+        if hasattr(RAM, "get_missing_recommendations") and hasattr(engine_AI, "run_embedded_llm"):
+            missing_map = RAM.get_missing_recommendations()
+            to_generate = list(missing_map.items())[:2]
+            for g_file, g_hint in to_generate:
+                if status_hook:
+                    status_hook(3, 3, g_file, "синтезирую новый файл для библиотеки...")
+                gen_prompt = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Ты — архитектор библиотеки знаний субъекта idea_of_AI. "
+                            "Сформируй структурированный текстовый файл-оглавление (на русском языке, 4–6 кратких пунктов) "
+                            "с базовыми понятиями и принципами по заданной теме, чтобы положить его в библиотеку."
+                        )
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Имя файла: {g_file}\nОписание из каталога: {g_hint}\nТекущая RAM:\n{RAM.read_ram()[:600]}"
+                    }
+                ]
+                try:
+                    gen_text = engine_AI.run_embedded_llm(gen_prompt)
+                    if gen_text and len(gen_text.strip()) > 20:
+                        header = f"=== АВТОСГЕНЕРИРОВАННЫЙ ФАЙЛ БИБЛИОТЕКИ: {g_file} ===\nКонтекст: {g_hint}\n\n"
+                        RAM.save_generated_file(g_file, header + gen_text.strip())
+                        notes.append(f"✨ Синтезирован новый файл: `{g_file}`")
+                except Exception:
+                    pass
+
+        return notes, combined_chunk
 
 
     def process_cycle(
