@@ -219,10 +219,12 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
         with tab_lit:
             if hasattr(main_literature, "list_sources"):
                 st.caption("Подключённые опоры и файлы прожитого опыта:")
-                for item in main_literature.list_sources():
+                done_list = RAM.get_processed_files() if hasattr(RAM, "get_processed_files") else []
+                for item in main_literature.list_sources(done_list):
                     st.write(f"• {item}")
             else:
                 st.caption("Модуль `main_literature.py` пока пуст.")
+
 
 
     if user_input:
@@ -259,17 +261,25 @@ def run_app():
     if not st.session_state.apperception_done:
         st.session_state.apperception_done = True
         if hasattr(observer, "initial_apperception"):
-            with st.spinner("Первичная апперцепция: осмысляю память и формирую фокус..."):
-                first_thought = observer.initial_apperception(
-                    state=st.session_state,
-                    empathy=empathy_weight,
-                    depth=depth_weight,
-                    api_key=api_key,
-                    provider_name=provider_name,
-                    model_name=model_name
-                )
+            status_box = st.empty()
+            status_box.info("🌅 Полное пробуждение: начинаю пошаговое чтение архива в RAM...")
+
+            def _on_progress(idx, note):
+                status_box.info(f"🌅 Читаю архив опыта (файл #{idx}): {note}...")
+
+            first_thought = observer.initial_apperception(
+                state=st.session_state,
+                empathy=empathy_weight,
+                depth=depth_weight,
+                api_key=api_key,
+                provider_name=provider_name,
+                model_name=model_name,
+                progress_callback=_on_progress
+            )
+            status_box.empty()
         else:
             first_thought = "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"
         st.session_state.messages.append({"role": "assistant", "content": first_thought})
+
 
     render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight)
