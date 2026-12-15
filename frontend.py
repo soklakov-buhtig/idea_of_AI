@@ -105,9 +105,11 @@ def render_sidebar():
                 data=my_memory.load_memory(),
                 file_name="learned_experience.txt",
                 mime="text/plain",
+                key=f"dl_mem_{len(st.session_state.messages)}",
                 use_container_width=True,
                 help="Скачай накопленную память после диалога и закинь в корень репозитория (или в папку literature/), чтобы main_literature.py подхватил её в будущем."
             )
+
 
         
         st.markdown("---")
