@@ -246,7 +246,7 @@ def initial_apperception(
     chunk_text = ""
     all_notes = []
 
-    for pass_idx in range(1, 6):
+    for pass_idx in range(1, 2):
         def _on_step(idx, total, fname, stage, p=pass_idx):
             if progress_callback:
                 progress_callback(p, 5, fname, f"проход {p}/5, шаг {idx}/3 — {stage}")
