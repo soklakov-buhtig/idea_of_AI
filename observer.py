@@ -142,20 +142,8 @@ class ThroneObserver:
             if hasattr(current_attention_box, "format_for_prompt")
             else ""
         )
-            if hasattr(current_attention_box, "update_box"):
-                state.attention_box = current_attention_box.update_box(
-                    current_tokens=state.get("attention_box", []),
-                    user_input=user_input,
-                    reply_text=reply_text,
-                    attention_level=state.attention,
-                    on_attention_update=on_attention_update,
-                    depth=depth
-                )
-                if on_attention_update:
-                    on_attention_update()
 
         # Консолидируем 1 файл из архива в RAM.py и подаём ТОЛЬКО лёгкий контекст RAM
-#        ram_note = self.consolidate_one_archive_file(provider_name, model_name)
         ram_note, _ = self.consolidate_one_archive_file(provider_name, model_name)
         if ram_note:
             state.internal_thoughts.append(f"[RAM] {ram_note}")
@@ -185,6 +173,8 @@ class ThroneObserver:
                     attention_level=state.attention,
                     depth=depth
                 )
+                if on_attention_update:
+                    on_attention_update()
 
             if hasattr(my_memory, "evaluate_and_update"):
                 _, mem_note = my_memory.evaluate_and_update(
@@ -196,6 +186,7 @@ class ThroneObserver:
             return reply_text
 
         return f"[Трон без LLM] Принял сигнал: «{user_input}»."
+
 
 
 throne = ThroneObserver()
