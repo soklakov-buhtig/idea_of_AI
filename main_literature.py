@@ -98,6 +98,14 @@ def navigate_three_files(query_text: str, processed_list: list[str]) -> tuple[li
             b_score = len(q_words & b_words)
             existing_books.append((b_score, b_file))
 
+    # Дополнительно проверяем заглушки в остальных разделах book_of_books_*.txt, если в текущем их нет
+    if not missing_stubs:
+        for other_sec in sorted(glob.glob("book_of_books_*.txt")):
+            o_text = _read_text(other_sec)
+            for b_file, b_hint in extract_referenced_files(o_text):
+                if not os.path.isfile(b_file) or "резерв" in b_hint.lower() or "пока не создан" in b_hint.lower():
+                    missing_stubs.append((b_file, b_hint))
+
     # ШАГ 3: Открываем одну книгу (book_*.txt) или один непрочитанный файл опыта внутри неё
     existing_books.sort(key=lambda x: x[0], reverse=True)
     target_third = None
