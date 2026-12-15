@@ -184,12 +184,14 @@ def render_sidebar():
 
         return provider_name, model_name, api_key, empathy_weight, depth_weight
 
+
 def render_attention_box(placeholder):
-    """Отрисовка живого бокса внимания (3–30 токенов)."""
+    """Отрисовка живой коробки внимания (3–30 токенов)."""
     box_tokens = st.session_state.get("attention_box", ["я", "существую", "во времени", "и пространстве"])
     with placeholder.container():
         st.caption(f"🎯 **Фокус внимания ({len(box_tokens)} / 30 токенов):**")
         st.info(" • ".join(f"`{t}`" for t in box_tokens))
+
 
 
 def render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight, box_placeholder=None):
@@ -242,20 +244,23 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
         st.session_state.messages.append({"role": "user", "content": user_input})
 
         if hasattr(observer, "observe_and_decide"):
-            reply = observer.observe_and_decide(
-                user_input=user_input,
-                state=st.session_state,
-                empathy=empathy_weight,
-                depth=depth_weight,
-                api_key=api_key,
-                provider_name=provider_name,
-                model_name=model_name
-            )
+            with st.spinner("Трон и LLM осмысляют запрос..."):
+                reply = observer.observe_and_decide(
+                    user_input=user_input,
+                    state=st.session_state,
+                    empathy=empathy_weight,
+                    depth=depth_weight,
+                    api_key=api_key,
+                    provider_name=provider_name,
+                    model_name=model_name,
+                    on_attention_update=lambda: render_attention_box(box_placeholder)
+                )
         else:
             reply = "Ошибка: центральный модуль `observer.py` не найден."
 
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()
+
 
 
 def run_app():
@@ -268,7 +273,7 @@ def run_app():
     init_session_state()
     provider_name, model_name, api_key, empathy_weight, depth_weight = render_sidebar()
 
-    # Выводим бокс внимания с самой первой секунды запуска
+    # Выводим коробку внимания с самой первой секунды запуска
     box_placeholder = st.empty()
     render_attention_box(box_placeholder)
 
@@ -303,4 +308,3 @@ def run_app():
         st.session_state.messages.append({"role": "assistant", "content": first_thought})
 
     render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight, box_placeholder)
-
