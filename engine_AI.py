@@ -53,10 +53,13 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
         outputs = model.generate(
             **inputs,
             max_new_tokens=260,
-            temperature=0.7,
+            temperature=0.75,
+            top_p=0.9,
+            repetition_penalty=1.25,
             do_sample=True,
             pad_token_id=tokenizer.eos_token_id
         )
+
     generated_ids = outputs[0][len(inputs.input_ids[0]):]
     return tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
 
@@ -71,7 +74,7 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     resp = requests.post(
         "https://pollinations.ai",
         json=payload,
-        timeout=25
+        timeout=5
     )
     resp.raise_for_status()
     return resp.text.strip()
