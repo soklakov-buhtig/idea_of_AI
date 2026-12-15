@@ -274,7 +274,13 @@ def initial_apperception(
         state.internal_thoughts.insert(
             0, f"[Полная апперцепция] Переварено файлов архива в RAM: {processed_count}."
         )
+        if hasattr(my_memory, "evaluate_and_update"):
+            my_memory.evaluate_and_update(
+                user_input="[Пробуждение контура]",
+                reply_text=reply_text
+            )
         recs = RAM.get_redundant_recommendations(limit=3) if hasattr(RAM, "get_redundant_recommendations") else []
+
         if recs:
             rec_lines = "\n".join(f"• `{r['file']}` — {r['reason']}" for r in recs)
             prune_header = (
