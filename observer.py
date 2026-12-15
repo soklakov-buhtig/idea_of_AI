@@ -86,6 +86,31 @@ class ThroneObserver:
         ]
 
         try:
+
+            new_ram = ""
+        if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
+            try:
+                new_ram = engine_AI.run_keyless_gateway(prompt, model_name=model_name)
+            except Exception:
+                new_ram = ""
+
+        if not new_ram and hasattr(engine_AI, "run_embedded_llm"):
+            try:
+                new_ram = engine_AI.run_embedded_llm(prompt)
+            except Exception:
+                new_ram = ""
+
+        if new_ram and len(new_ram.strip()) > 15:
+            RAM.write_ram(new_ram)
+            RAM.mark_file_processed(fname)
+            return f"Файл `{fname}` сжат в RAM.py"
+
+        RAM.mark_file_processed(fname)
+        return f"Файл `{fname}` отмечен прочитанным"
+
+
+
+            
             if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
                 new_ram = engine_AI.run_keyless_gateway(prompt, model_name=model_name)
             elif hasattr(engine_AI, "run_embedded_llm"):
