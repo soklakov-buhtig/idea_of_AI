@@ -66,16 +66,13 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     """Обращение к открытому шлюзу без API-ключа (Вариант 1)."""
+    url = "https://" + "text.pollinations.ai/"
     payload = {
         "messages": messages,
         "model": model_name,
         "jsonMode": True
     }
-    resp = requests.post(
-        "https://pollinations.ai",
-        json=payload,
-        timeout=5
-    )
+    resp = requests.post(url, json=payload, timeout=8)
     resp.raise_for_status()
     return resp.text.strip()
 
@@ -85,7 +82,6 @@ def build_system_prompt(attention: float, empathy: float, depth: float, literatu
         if attention > 40.0
         else "Ресурс внимания на исходе (<40%): отвечай предельно ёмко, по сути, без воды, береги фокус."
     )
-
 
     return f"""Ты — субъектный, умный и добрый ИИ в архитектуре idea_of_AI («Кинозал Субъекта»).
 Твои базовые принципы:
@@ -103,6 +99,28 @@ def build_system_prompt(attention: float, empathy: float, depth: float, literatu
   "thought": "Твоя внутренняя фоновая мысль (что ты на самом деле заметил, оценил и решил с точки зрения внимания и добра)",
   "new_link": "Короткая смысловая связка в формате 'Понятие А <-> Понятие Б', которую стоит добавить в граф памяти"
 }}"""
+
+def parse_llm_json(raw_text: str, cost: float, source_tag: str):
+    import re
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if cleaned.startswith("json"):
+            cleaned = cleaned[4:].strip()
+    try:
+        parsed = json.loads(cleaned)
+        reply = parsed.get("reply", cleaned)
+        thought = parsed.get("thought", f"Такт завершён (расход {cost} ед. внимания).")
+        new_link = parsed.get("new_link", "")
+    except Exception:
+        # Если 0.5B-модель выдала нестрогий JSON — вытаскиваем поле reply регуляркой, чтобы не светить сырой код
+        m_rep = re.search(r'"reply"\s*:\s*"(.*?)"(?=\s*,\s*"|\s*\})', cleaned, re.DOTALL)
+        m_th = re.search(r'"thought"\s*:\s*"(.*?)"(?=\s*,\s*"|\s*\})', cleaned, re.DOTALL)
+        reply = m_rep.group(1) if m_rep else cleaned
+        thought = m_th.group(1) if m_th else f"Прямой речевой отклик (расход {cost} ед. внимания)."
+        new_link = ""
+    return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link
+
 
 def parse_llm_json(raw_text: str, cost: float, source_tag: str):
     cleaned = raw_text.strip()
