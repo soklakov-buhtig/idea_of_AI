@@ -85,9 +85,7 @@ class ThroneObserver:
             }
         ]
 
-        try:
-
-            new_ram = ""
+        new_ram = ""
         if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
             try:
                 new_ram = engine_AI.run_keyless_gateway(prompt, model_name=model_name)
@@ -108,23 +106,6 @@ class ThroneObserver:
         RAM.mark_file_processed(fname)
         return f"Файл `{fname}` отмечен прочитанным"
 
-
-
-            
-            if hasattr(engine_AI, "run_keyless_gateway") and "Открытый" in provider_name:
-                new_ram = engine_AI.run_keyless_gateway(prompt, model_name=model_name)
-            elif hasattr(engine_AI, "run_embedded_llm"):
-                new_ram = engine_AI.run_embedded_llm(prompt)
-            else:
-                new_ram = f"{current_ram}\n• Из {fname}: {file_text[:300]}"
-
-            if new_ram and len(new_ram.strip()) > 15:
-                RAM.write_ram(new_ram)
-            RAM.mark_file_processed(fname)
-            return f"Файл `{fname}` сжат через LLM и перезаписан в RAM.py"
-        except Exception:
-            RAM.mark_file_processed(fname)
-            return f"Файл `{fname}` отмечен как прочитанный"
     def process_cycle(
         self,
         user_input: str,
