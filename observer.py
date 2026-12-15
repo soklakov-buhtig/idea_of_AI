@@ -2,6 +2,11 @@ import json
 
 # Подключаем подчиненные модули (с безопасным фолбэком, пока часть из них в разработке)
 try:
+    import RAM
+except Exception:
+    RAM = None
+
+try:
     import attention_volume
 except Exception:
     attention_volume = None
