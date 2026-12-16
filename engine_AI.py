@@ -197,6 +197,7 @@ def step(
             state.internal_thoughts.append("Выбран режим с ключом, но ключ не введён.")
             return {"reply": "Переключи провайдера на **«Открытый шлюз без ключа»** в левой панели — там ключ не нужен."}
         try:
+            _increment_llm_calls(f"API:{model_name}")
             client = OpenAI(api_key=api_key.strip(), base_url=provider_cfg["base_url"])
             response = client.chat.completions.create(model=model_name, messages=history, temperature=0.7)
             raw_text = response.choices[0].message.content.strip()
