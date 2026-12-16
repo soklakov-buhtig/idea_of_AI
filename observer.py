@@ -105,7 +105,9 @@ class ThroneObserver:
                     collected_chunks.append(block)
 
         # Фаза 2: ОДИН вызов LLM для сжатия всех собранных узлов в RAM.py
-        if collected_chunks and hasattr(engine_AI, "run_embedded_llm"):
+        if collected_chunks and (hasattr(engine_AI, "run_fast_llm") or hasattr(engine_AI, "run_embedded_llm")):
+
+#        if collected_chunks and hasattr(engine_AI, "run_embedded_llm"):
             if status_hook:
                 status_hook(passes, passes, "RAM.py", "сжимаю собранный пакет в память...")
             current_ram = RAM.read_ram()
@@ -124,7 +126,11 @@ class ThroneObserver:
                 }
             ]
             try:
-                new_ram = engine_AI.run_embedded_llm(prompt)
+                caller = engine_AI.run_fast_llm if hasattr(engine_AI, "run_fast_llm") else engine_AI.run_embedded_llm
+                new_ram = caller(prompt)
+
+   #             new_ram = engine_AI.run_embedded_llm(prompt)
+
                 if new_ram and len(new_ram.strip()) > 15:
                     RAM.write_ram(new_ram)
                     notes.append(f"RAM.py обновлена за 1 вызов ({len(collected_chunks)} узлов)")
@@ -132,7 +138,9 @@ class ThroneObserver:
                 pass
 
         # Фаза 3: синтез новых файлов из заглушек (только если generate_limit > 0)
-        if generate_limit > 0 and hasattr(RAM, "get_missing_recommendations") and hasattr(engine_AI, "run_embedded_llm"):
+        if generate_limit > 0 and hasattr(RAM, "get_missing_recommendations") and (hasattr(engine_AI, "run_fast_llm") or hasattr(engine_AI, "run_embedded_llm")):
+
+#        if generate_limit > 0 and hasattr(RAM, "get_missing_recommendations") and hasattr(engine_AI, "run_embedded_llm"):
             missing_map = RAM.get_missing_recommendations()
             for g_file, g_hint in list(missing_map.items())[:generate_limit]:
                 if status_hook:
@@ -152,7 +160,10 @@ class ThroneObserver:
                     }
                 ]
                 try:
-                    gen_text = engine_AI.run_embedded_llm(gen_prompt)
+                    caller = engine_AI.run_fast_llm if hasattr(engine_AI, "run_fast_llm") else engine_AI.run_embedded_llm
+                    gen_text = caller(gen_prompt)
+
+ #                   gen_text = engine_AI.run_embedded_llm(gen_prompt)
                     if gen_text and len(gen_text.strip()) > 20:
                         header = f"=== АВТОСГЕНЕРИРОВАННЫЙ ФАЙЛ БИБЛИОТЕКИ: {g_file} ===\nКонтекст: {g_hint}\n\n"
                         RAM.save_generated_file(g_file, header + gen_text.strip())
@@ -161,7 +172,9 @@ class ThroneObserver:
                     pass
 
         # Фаза 4: редактирование существующего файла библиотеки (если edit_existing=True)
-        if edit_existing and last_target_fname and last_chunk and hasattr(RAM, "save_edited_file") and hasattr(engine_AI, "run_embedded_llm"):
+        if edit_existing and last_target_fname and last_chunk and hasattr(RAM, "save_edited_file") and (hasattr(engine_AI, "run_fast_llm") or hasattr(engine_AI, "run_embedded_llm")):
+
+#        if edit_existing and last_target_fname and last_chunk and hasattr(RAM, "save_edited_file") and hasattr(engine_AI, "run_embedded_llm"):
             if status_hook:
                 status_hook(passes, passes, last_target_fname, "редактирую существующий файл библиотеки...")
             edit_prompt = [
@@ -179,7 +192,10 @@ class ThroneObserver:
                 }
             ]
             try:
-                edited_text = engine_AI.run_embedded_llm(edit_prompt)
+                caller = engine_AI.run_fast_llm if hasattr(engine_AI, "run_fast_llm") else engine_AI.run_embedded_llm
+                edited_text = caller(edit_prompt)
+
+  #              edited_text = engine_AI.run_embedded_llm(edit_prompt)
                 if edited_text and len(edited_text.strip()) > 20:
                     RAM.save_edited_file(last_target_fname, edited_text.strip())
                     notes.append(f"✏️ Подготовлена новая версия файла: `{last_target_fname}`")
