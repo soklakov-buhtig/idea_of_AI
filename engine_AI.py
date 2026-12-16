@@ -130,12 +130,14 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     """Обращение к новому шлюзу Pollinations AI (gen.pollinations.ai/v1) с ключом из Secrets."""
-    _increment_llm_calls(f"Pollinations:{model_name}")
+    import time
+    t0 = time.time()
+    _increment_llm_calls(f"Pollinations:{model_name} • запрос...")
     secret_key = ""
     try:
         secret_key = st.secrets.get("POLLINATIONS_API_KEY", "")
     except Exception:
-        secret_key = ""
+        secret_key = "sk_PyDATSwQDTkrjoJpjWLAraUOJ6f1m46m"
 
     if not secret_key:
         raise ValueError("Не задан POLLINATIONS_API_KEY в Secrets")
@@ -150,7 +152,20 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
         max_tokens=TOKEN_REGULATOR,
         temperature=0.7
     )
+    total_sec = time.time() - t0
+    st.session_state.last_llm_source = f"Pollinations:{model_name} • {total_sec:.1f} сек"
+    hook = st.session_state.get("llm_counter_hook")
+    if callable(hook):
+        hook()
     return response.choices[0].message.content.strip()
+
+def run_fast_llm(messages: list, model_name: str = "openai") -> str:
+    """Универсальный вызов: сначала облачный GPU Pollinations, при сбое — локальная Qwen-0.5B."""
+    try:
+        return run_keyless_gateway(messages, model_name=model_name)
+    except Exception:
+        return run_embedded_llm(messages)
+
 
 
 def build_system_prompt(attention: float, empathy: float, depth: float, literature_context: str = "") -> str:
