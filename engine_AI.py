@@ -137,7 +137,7 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     try:
         secret_key = st.secrets.get("POLLINATIONS_API_KEY", "")
     except Exception:
-        secret_key = "sk_PyDATSwQDTkrjoJpjWLAraUOJ6f1m46m"
+        secret_key = ""
 
     if not secret_key:
         raise ValueError("Не задан POLLINATIONS_API_KEY в Secrets")
