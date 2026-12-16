@@ -74,6 +74,16 @@ def init_session_state():
     if "last_llm_source" not in st.session_state:
         st.session_state.last_llm_source = "ожидание"
 
+    if "ram_generated_files" not in st.session_state:
+        st.session_state.ram_generated_files = {
+            "draft_new_book.txt": "=== ЧЕРНОВИК НОВОГО ФАЙЛА БИБЛИОТЕКИ ===\n(Ожидает синтеза при пробуждении или первом такте...)\n"
+        }
+    if "ram_edited_files" not in st.session_state:
+        st.session_state.ram_edited_files = {
+            "draft_edited_node.txt": "=== ЧЕРНОВИК НОВОЙ ВЕРСИИ ФАЙЛА ===\n(Ожидает редакции узла при пробуждении или первом такте...)\n"
+        }
+
+    
     
     if "attention_box" not in st.session_state:
         st.session_state.attention_box = (
