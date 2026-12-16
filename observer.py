@@ -112,19 +112,22 @@ class ThroneObserver:
                 status_hook(passes, passes, "RAM.py", "сжимаю собранный пакет в память...")
             current_ram = RAM.read_ram()
             merged_text = "\n\n".join(collected_chunks)
+            draft_files = RAM.get_generated_files() if hasattr(RAM, "get_generated_files") else {}
+            draft_ctx = "\n".join(draft_files.values())[:600]
             prompt = [
                 {
                     "role": "system",
                     "content": (
-                        "Ты — модуль консолидации памяти. Объедини текущую оперативную память и ключевые смыслы "
-                        "из пакета прочитанных узлов в единую компактную выжимку (5–7 коротких пунктов без повторов)."
+                        "Ты — модуль консолидации памяти. Объедини главный вопрос субъекта, текущую оперативную память "
+                        "и ключевые смыслы из пакета прочитанных узлов в единую компактную выжимку (5–7 коротких пунктов без повторов)."
                     )
                 },
                 {
                     "role": "user",
-                    "content": f"Текущая RAM:\n{current_ram}\n\nПакет новых материалов:\n{merged_text[:2200]}"
+                    "content": f"Главный вопрос / черновик:\n{draft_ctx}\n\nТекущая RAM:\n{current_ram}\n\nПакет новых материалов:\n{merged_text[:3500]}"
                 }
             ]
+
             try:
                 caller = engine_AI.run_fast_llm if hasattr(engine_AI, "run_fast_llm") else engine_AI.run_embedded_llm
                 new_ram = caller(prompt)
@@ -398,7 +401,7 @@ def initial_apperception(
     
     step_notes, chunk_text = throne.run_batch_library_pass(
         query_text="психология внимание наблюдатель память субъект",
-        passes=1,
+        passes=5,
         generate_limit=1,
         edit_existing=True,
         status_hook=progress_callback
