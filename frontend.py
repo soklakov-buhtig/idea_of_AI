@@ -258,6 +258,9 @@ def render_sidebar():
             icon = "🟢" if is_ready else "⚪"
             st.text(f"{icon} {mod_name}")
 
+        torch_ver = getattr(engine_AI, "TORCH_BUILD", "неизвестно")
+        st.caption(f"⚙️ PyTorch: `{torch_ver}`")
+
         return provider_name, model_name, api_key, empathy_weight, depth_weight
 
 
