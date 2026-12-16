@@ -156,6 +156,33 @@ class ThroneObserver:
                 except Exception:
                     pass
 
+        # Фаза 4: редактирование существующего файла библиотеки (если edit_existing=True)
+        if edit_existing and last_target_fname and last_chunk and hasattr(RAM, "save_edited_file") and hasattr(engine_AI, "run_embedded_llm"):
+            if status_hook:
+                status_hook(passes, passes, last_target_fname, "редактирую существующий файл библиотеки...")
+            edit_prompt = [
+                {
+                    "role": "system",
+                    "content": (
+                        "Ты — редактор библиотеки знаний субъекта idea_of_AI. "
+                        "Сохрани исходную структуру файла, но дополни его 1–2 точными выводами из текущей оперативной памяти (RAM) "
+                        "без повторов и воды."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": f"Файл: {last_target_fname}\nТекущее содержимое:\n{last_chunk[:900]}\n\nОперативная память (RAM):\n{RAM.read_ram()[:500]}"
+                }
+            ]
+            try:
+                edited_text = engine_AI.run_embedded_llm(edit_prompt)
+                if edited_text and len(edited_text.strip()) > 20:
+                    RAM.save_edited_file(last_target_fname, edited_text.strip())
+                    notes.append(f"✏️ Подготовлена новая версия файла: `{last_target_fname}`")
+            except Exception:
+                pass
+
+        
         return notes, last_chunk
 
     def run_three_file_cycle(self, query_text: str, provider_name: str, model_name: str, status_hook=None) -> tuple[list[str], str]:
@@ -346,10 +373,14 @@ def initial_apperception(
     progress_callback=None
 ) -> str:
     """Первичная апперцепция: 3-файловый проход по библиотеке, сжатие в RAM и генерация первых 2 файлов."""
+
+
+    
     step_notes, chunk_text = throne.run_batch_library_pass(
         query_text="психология внимание наблюдатель память субъект",
         passes=1,
         generate_limit=1,
+        edit_existing=True,
         status_hook=progress_callback
     )
     for n in step_notes:
@@ -407,16 +438,16 @@ def initial_apperception(
             )
 
         gen_files = RAM.get_generated_files() if hasattr(RAM, "get_generated_files") else {}
-        missing_map = RAM.get_missing_recommendations() if hasattr(RAM, "get_missing_recommendations") else {}
-        rec_items = list(gen_files.keys()) + list(missing_map.keys())
-        if rec_items:
-            rec_lines = "\n".join(f"• `{f}`" for f in rec_items[:4])
-            header = (
-                f"📚 **Ревизия библиотеки познания:** в первую очередь рекомендую дополнить файлы:\n"
-                f"{rec_lines}\n"
-                f"*(Первые {len(gen_files)} уже сгенерированы — кнопки скачивания в левой панели)*\n\n"
-            )
+        edited_files = RAM.get_edited_files() if hasattr(RAM, "get_edited_files") else {}
+        summary_parts = []
+        if gen_files:
+            summary_parts.append(f"🆕 **Новый файл в библиотеку:** `{list(gen_files.keys())[0]}`")
+        if edited_files:
+            summary_parts.append(f"✏️ **Новая версия файла:** `{list(edited_files.keys())[0]}`")
+        if summary_parts:
+            header = "📚 **Редакция библиотеки при пробуждении:**\n" + "\n".join(summary_parts) + "\n*(Кнопки сохранения обоих файлов в левой панели)*\n\n"
             reply_text = header + reply_text
+
 
         return reply_text
 
