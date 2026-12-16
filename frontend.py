@@ -197,17 +197,13 @@ def render_sidebar():
         st.markdown("---")
         st.markdown("### 🆓 Бесплатный LLM-движок")
         providers = getattr(engine_AI, "FREE_PROVIDERS", {
-            "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)": {
+            "Облачный шлюз (Pollinations AI + резерв mistral)": {
                 "mode": "keyless_hybrid",
                 "models": ["openai", "mistral", "llama", "deepseek"],
                 "help_url": ""
-            },
-            "Встроенная локальная LLM в контейнере (Qwen2.5-0.5B CPU)": {
-                "mode": "local_embedded",
-                "models": ["Qwen/Qwen2.5-0.5B-Instruct"],
-                "help_url": ""
             }
         })
+
         provider_name = st.selectbox("Провайдер (Free Tier):", list(providers.keys()))
         model_name = st.selectbox("Модель:", providers[provider_name]["models"])
 
@@ -258,8 +254,7 @@ def render_sidebar():
             icon = "🟢" if is_ready else "⚪"
             st.text(f"{icon} {mod_name}")
 
-        torch_ver = getattr(engine_AI, "TORCH_BUILD", "неизвестно")
-        st.caption(f"⚙️ PyTorch: `{torch_ver}`")
+
 
         return provider_name, model_name, api_key, empathy_weight, depth_weight
 
