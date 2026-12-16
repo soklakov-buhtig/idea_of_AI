@@ -106,7 +106,9 @@ def save_generated_file(filename: str, content: str):
     init_ram()
     if "ram_generated_files" not in st.session_state:
         st.session_state.ram_generated_files = {}
-    st.session_state.ram_generated_files[filename] = content.strip() + "\n"
+#    st.session_state.ram_generated_files[filename] = content.strip() + "\n"
+    st.session_state.ram_generated_files = {filename: content.strip() + "\n"}
+
     # Убираем из очереди недостающих, так как он уже сгенерирован
     if "ram_missing_files" in st.session_state and filename in st.session_state.ram_missing_files:
         del st.session_state.ram_missing_files[filename]
@@ -121,7 +123,9 @@ def save_edited_file(filename: str, content: str):
     init_ram()
     if "ram_edited_files" not in st.session_state:
         st.session_state.ram_edited_files = {}
-    st.session_state.ram_edited_files[filename] = content.strip() + "\n"
+#    st.session_state.ram_edited_files[filename] = content.strip() + "\n"
+    st.session_state.ram_edited_files = {filename: content.strip() + "\n"}
+
 
 def get_edited_files() -> dict[str, str]:
     """Возвращает словарь {имя_файла: новое_содержимое} отредактированных файлов."""
