@@ -384,6 +384,7 @@ def run_app():
         else:
             first_thought = "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"
         st.session_state.messages.append({"role": "assistant", "content": first_thought})
+        st.rerun()
 
 
     render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight, box_placeholder)
