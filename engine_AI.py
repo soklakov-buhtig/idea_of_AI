@@ -41,7 +41,9 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
 #        torch_dtype=torch.bfloat16,
-        torch_dtype=torch.float16,
+#        torch_dtype=torch.float16,
+        dtype=torch.float16,
+
         low_cpu_mem_usage=True
     )
     model.eval()
@@ -79,8 +81,11 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
     from transformers import TextIteratorStreamer
 
     t0 = time.time()
-    _increment_llm_calls("Qwen-0.5B (CPU) • генерация...")
-    _update_stream_monitor("⏳ Подготовка контекста для Qwen2.5-0.5B...")
+    gw_err = st.session_state.get("pollinations_last_error", "")
+    fallback_note = f"откат: {gw_err}" if gw_err else "локальный режим"
+    _increment_llm_calls(f"Qwen-0.5B ({fallback_note})...")
+    _update_stream_monitor(f"⏳ Подготовка контекста для Qwen2.5-0.5B ({fallback_note})...")
+
 
     tokenizer, model = load_embedded_llm(model_id)
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
@@ -116,7 +121,8 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
 
     thread.join()
     total_sec = time.time() - t0
-    st.session_state.last_llm_source = f"Qwen-0.5B (CPU) • {total_sec:.1f} сек"
+    st.session_state.last_llm_source = f"Qwen-0.5B ({fallback_note}) • {total_sec:.1f} сек"
+
     hook = st.session_state.get("llm_counter_hook")
     if callable(hook):
         hook()
@@ -144,7 +150,7 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
 
     client = OpenAI(
         api_key=secret_key.strip(),
-        base_url="https://pollinations.ai"
+        base_url="https://gen.pollinations.ai/v1"
     )
     response = client.chat.completions.create(
         model=model_name,
