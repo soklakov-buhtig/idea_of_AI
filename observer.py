@@ -76,6 +76,8 @@ class ThroneObserver:
 
         collected_chunks = []
         last_chunk = ""
+        last_target_fname = ""
+        
 
         # Фаза 1: быстрый сбор узлов без вызова нейросети
         for p in range(1, passes + 1):
@@ -93,6 +95,7 @@ class ThroneObserver:
                 RAM.mark_file_processed(fname)
 
             target_fname, target_text = steps[-1]
+            last_target_fname = target_fname
             notes.append(f"[Проход {p}/{passes}] Прочитан `{target_fname}`")
 
             if len(steps) >= 2 and target_text:
