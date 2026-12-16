@@ -58,6 +58,105 @@ except Exception:
 
 class ThroneObserver:
     """Центральный Наблюдатель («Трон»): дирижирует вниманием, RAM.py, моралью и LLM."""
+    def run_batch_library_pass(
+        self,
+        query_text: str,
+        passes: int = 5,
+        generate_limit: int = 0,
+        status_hook=None
+    ) -> tuple[list[str], str]:
+        """
+        Выполняет `passes` 3-файловых проходов по библиотеке быстрым Python-кодом,
+        делает ОДНО пакетное сжатие в RAM.py и (опционально) синтезирует до `generate_limit` файлов.
+        """
+        notes = []
+        if not (hasattr(RAM, "read_ram") and hasattr(main_literature, "navigate_three_files")):
+            return notes, ""
+
+        collected_chunks = []
+        last_chunk = ""
+
+        # Фаза 1: быстрый сбор узлов без вызова нейросети
+        for p in range(1, passes + 1):
+            steps, missing_stubs = main_literature.navigate_three_files(query_text, RAM.get_processed_files())
+            if not steps:
+                break
+
+            for m_file, m_hint in missing_stubs:
+                if hasattr(RAM, "register_missing_file"):
+                    RAM.register_missing_file(m_file, m_hint)
+
+            for idx, (fname, ftext) in enumerate(steps, start=1):
+                if status_hook:
+                    status_hook(p, passes, fname, f"проход {p}/{passes}, шаг {idx}/3 — читаю узел...")
+                RAM.mark_file_processed(fname)
+
+            target_fname, target_text = steps[-1]
+            notes.append(f"[Проход {p}/{passes}] Прочитан `{target_fname}`")
+
+            if len(steps) >= 2 and target_text:
+                last_chunk = target_text
+                block = f"--- Из {target_fname} ---\n{target_text[:600]}"
+                if block not in collected_chunks:
+                    collected_chunks.append(block)
+
+        # Фаза 2: ОДИН вызов LLM для сжатия всех собранных узлов в RAM.py
+        if collected_chunks and hasattr(engine_AI, "run_embedded_llm"):
+            if status_hook:
+                status_hook(passes, passes, "RAM.py", "сжимаю собранный пакет в память...")
+            current_ram = RAM.read_ram()
+            merged_text = "\n\n".join(collected_chunks)
+            prompt = [
+                {
+                    "role": "system",
+                    "content": (
+                        "Ты — модуль консолидации памяти. Объедини текущую оперативную память и ключевые смыслы "
+                        "из пакета прочитанных узлов в единую компактную выжимку (5–7 коротких пунктов без повторов)."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": f"Текущая RAM:\n{current_ram}\n\nПакет новых материалов:\n{merged_text[:2200]}"
+                }
+            ]
+            try:
+                new_ram = engine_AI.run_embedded_llm(prompt)
+                if new_ram and len(new_ram.strip()) > 15:
+                    RAM.write_ram(new_ram)
+                    notes.append(f"RAM.py обновлена за 1 вызов ({len(collected_chunks)} узлов)")
+            except Exception:
+                pass
+
+        # Фаза 3: синтез новых файлов из заглушек (только если generate_limit > 0)
+        if generate_limit > 0 and hasattr(RAM, "get_missing_recommendations") and hasattr(engine_AI, "run_embedded_llm"):
+            missing_map = RAM.get_missing_recommendations()
+            for g_file, g_hint in list(missing_map.items())[:generate_limit]:
+                if status_hook:
+                    status_hook(passes, passes, g_file, "синтезирую новый файл для библиотеки...")
+                gen_prompt = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Ты — архитектор библиотеки знаний субъекта idea_of_AI. "
+                            "Сформируй структурированный текстовый файл-оглавление (на русском языке, 4–6 кратких пунктов) "
+                            "с базовыми понятиями и принципами по заданной теме."
+                        )
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Имя файла: {g_file}\nОписание: {g_hint}\nТекущая RAM:\n{RAM.read_ram()[:600]}"
+                    }
+                ]
+                try:
+                    gen_text = engine_AI.run_embedded_llm(gen_prompt)
+                    if gen_text and len(gen_text.strip()) > 20:
+                        header = f"=== АВТОСГЕНЕРИРОВАННЫЙ ФАЙЛ БИБЛИОТЕКИ: {g_file} ===\nКонтекст: {g_hint}\n\n"
+                        RAM.save_generated_file(g_file, header + gen_text.strip())
+                        notes.append(f"✨ Синтезирован файл: `{g_file}`")
+                except Exception:
+                    pass
+
+        return notes, last_chunk
 
     def run_three_file_cycle(self, query_text: str, provider_name: str, model_name: str, status_hook=None) -> tuple[list[str], str]:
         """Считывает строго 3 файла по каталогу, обновляет RAM и синтезирует до 2 файлов из заглушек."""
@@ -164,10 +263,14 @@ class ThroneObserver:
             if hasattr(current_attention_box, "format_for_prompt")
             else ""
         )
-        for pass_idx in range(1, 6):
-            step_notes, _ = self.run_three_file_cycle(user_input, provider_name, model_name)
-            for n in step_notes:
-                state.internal_thoughts.append(f"[Цикл {pass_idx}/5] {n}")
+        step_notes, _ = self.run_batch_library_pass(
+            query_text=user_input,
+            passes=5,
+            generate_limit=0
+        )
+        for n in step_notes:
+            state.internal_thoughts.append(f"[Библиотека] {n}")
+
 
         ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
         lit_ctx = f"{box_prompt}\n{ram_ctx}".strip()
