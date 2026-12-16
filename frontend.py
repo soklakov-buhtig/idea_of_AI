@@ -137,8 +137,6 @@ def render_sidebar():
         st.session_state.llm_counter_hook = lambda: render_llm_counter(counter_placeholder)
 
         st.title("🧠 idea_of_AI")
-
-        st.title("🧠 idea_of_AI")
         st.caption("Прототип субъектного, умного и доброго ИИ")
 
         st.markdown("### 🔋 Объём внимания (`attention_volume`)")
