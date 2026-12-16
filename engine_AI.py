@@ -1,6 +1,4 @@
-TOKEN_REGULATOR = 110  # Единый регулятор объёма генерации и сжатия входа
-TORCH_BUILD = "не загружен"
-
+TOKEN_REGULATOR = 200  # Единый регулятор объёма генерации и сжатия входа
 
 import re
 import json
@@ -9,14 +7,9 @@ import streamlit as st
 from openai import OpenAI
 
 FREE_PROVIDERS = {
-    "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)": {
+    "Облачный шлюз (Pollinations AI + резерв mistral)": {
         "mode": "keyless_hybrid",
         "models": ["openai", "mistral", "llama", "deepseek"],
-        "help_url": ""
-    },
-    "Встроенная локальная LLM в контейнере (Qwen2.5-0.5B CPU)": {
-        "mode": "local_embedded",
-        "models": ["Qwen/Qwen2.5-0.5B-Instruct"],
         "help_url": ""
     },
     "Google Gemini (по ключу AI Studio)": {
@@ -33,29 +26,6 @@ FREE_PROVIDERS = {
     }
 }
 
-@st.cache_resource(show_spinner="Загружаю встроенную резервную нейросеть Qwen2.5-0.5B...")
-def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
-    """Кэширует компактную LLM в памяти контейнера в компактном формате bfloat16 (~480 МБ)."""
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-    import torch
-    global TORCH_BUILD
-    TORCH_BUILD = torch.__version__
-
-    st.session_state.torch_build = torch.__version__
-    
-
-    tokenizer = AutoTokenizer.from_pretrained(model_id)
-    model = AutoModelForCausalLM.from_pretrained(
-        model_id,
-#        torch_dtype=torch.bfloat16,
-#        torch_dtype=torch.float16,
-        dtype=torch.float16,
-
-        low_cpu_mem_usage=True
-    )
-    model.eval()
-    return tokenizer, model
-
 def _increment_llm_calls(source_label: str = ""):
     """Фиксирует каждое обращение к LLM и обновляет визуальный счётчик в интерфейсе."""
     try:
@@ -69,9 +39,8 @@ def _increment_llm_calls(source_label: str = ""):
     except Exception:
         pass
 
-
 def _update_stream_monitor(text: str = ""):
-    """Передаёт живой поток рождающихся токенов в плашку мониторинга интерфейса."""
+    """Передаёт статус генерации в плашку мониторинга интерфейса."""
     try:
         stream_hook = st.session_state.get("llm_stream_hook")
         if callable(stream_hook):
@@ -79,73 +48,12 @@ def _update_stream_monitor(text: str = ""):
     except Exception:
         pass
 
-
-def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct") -> str:
-    """Потоковая генерация ответа локальной моделью (TextIteratorStreamer) с замером времени."""
-    import time
-    import threading
-    import torch
-    from transformers import TextIteratorStreamer
-
-    t0 = time.time()
-    gw_err = st.session_state.get("pollinations_last_error", "")
-    fallback_note = f"откат: {gw_err}" if gw_err else "локальный режим"
-    _increment_llm_calls(f"Qwen-0.5B ({fallback_note})...")
-    _update_stream_monitor(f"⏳ Подготовка контекста для Qwen2.5-0.5B ({fallback_note})...")
-
-
-    tokenizer, model = load_embedded_llm(model_id)
-    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer([text], return_tensors="pt")
-
-    streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
-    gen_kwargs = dict(
-        **inputs,
-        streamer=streamer,
-        max_new_tokens=TOKEN_REGULATOR,
-        temperature=0.75,
-        top_p=0.9,
-        repetition_penalty=1.25,
-        do_sample=True,
-        pad_token_id=tokenizer.eos_token_id
-    )
-
-    def _run_gen():
-        with torch.no_grad():
-            model.generate(**gen_kwargs)
-
-    thread = threading.Thread(target=_run_gen)
-    thread.start()
-
-    chunks = []
-    for new_token in streamer:
-        chunks.append(new_token)
-        elapsed = time.time() - t0
-        preview = "".join(chunks).strip().replace("\n", " ")
-        if len(preview) > 140:
-            preview = "..." + preview[-137:]
-        _update_stream_monitor(f"💭 Нейросеть думает ({elapsed:.1f} сек): «{preview}»")
-
-    thread.join()
-    total_sec = time.time() - t0
-    st.session_state.last_llm_source = f"Qwen-0.5B ({fallback_note}) • {total_sec:.1f} сек"
-
-    hook = st.session_state.get("llm_counter_hook")
-    if callable(hook):
-        hook()
-    _update_stream_monitor("")
-
-    raw_out = "".join(chunks).strip()
-#    raw_out = re.sub(r"```[a-zA-Z]*\n?", "", raw_out).replace("```", "").strip()
-    return raw_out
-
-
-
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
-    """Обращение к новому шлюзу Pollinations AI (gen.pollinations.ai/v1) с ключом из Secrets."""
+    """Обращение к шлюзу Pollinations AI (gen.pollinations.ai/v1) с ключом из Secrets."""
     import time
     t0 = time.time()
     _increment_llm_calls(f"Pollinations:{model_name} • запрос...")
+    _update_stream_monitor(f"⚡ Запрос к облаку Pollinations ({model_name})...")
     secret_key = ""
     try:
         secret_key = st.secrets.get("POLLINATIONS_API_KEY", "")
@@ -157,7 +65,7 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
 
     client = OpenAI(
         api_key=secret_key.strip(),
-        base_url="https://gen.pollinations.ai/v1"
+        base_url="https://pollinations.ai"
     )
     response = client.chat.completions.create(
         model=model_name,
@@ -170,19 +78,18 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     hook = st.session_state.get("llm_counter_hook")
     if callable(hook):
         hook()
+    _update_stream_monitor("")
     return response.choices[0].message.content.strip()
 
 def run_fast_llm(messages: list, model_name: str = "openai") -> str:
-    """Универсальный вызов: сначала облачный GPU Pollinations, при сбое — локальная Qwen-0.5B."""
+    """Универсальный вызов: основная модель Pollinations, при сбое — резервная облачная mistral."""
     try:
         st.session_state.pollinations_last_error = ""
         return run_keyless_gateway(messages, model_name=model_name)
     except Exception as e_gw:
         st.session_state.pollinations_last_error = str(e_gw)[:45]
-        return run_embedded_llm(messages)
-
-
-
+        fallback_model = "mistral" if model_name != "mistral" else "llama"
+        return run_keyless_gateway(messages, model_name=fallback_model)
 
 def build_system_prompt(attention: float, empathy: float, depth: float, literature_context: str = "") -> str:
     energy_state = (
@@ -209,7 +116,6 @@ def build_system_prompt(attention: float, empathy: float, depth: float, literatu
 }}"""
 
 def parse_llm_json(raw_text: str, cost: float, source_tag: str):
-    import re
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.strip("`")
@@ -221,7 +127,6 @@ def parse_llm_json(raw_text: str, cost: float, source_tag: str):
         thought = parsed.get("thought", f"Такт завершён (расход {cost} ед. внимания).")
         new_link = parsed.get("new_link", "")
     except Exception:
-        # Если 0.5B-модель выдала нестрогий JSON — вытаскиваем поле reply регуляркой, чтобы не светить сырой код
         m_rep = re.search(r'"reply"\s*:\s*"(.*?)"(?=\s*,\s*"|\s*\})', cleaned, re.DOTALL)
         m_th = re.search(r'"thought"\s*:\s*"(.*?)"(?=\s*,\s*"|\s*\})', cleaned, re.DOTALL)
         reply = m_rep.group(1) if m_rep else cleaned
@@ -229,14 +134,13 @@ def parse_llm_json(raw_text: str, cost: float, source_tag: str):
         new_link = ""
     return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link
 
-
 def step(
     user_input: str,
     state,
     empathy: float = 0.85,
     depth: float = 0.75,
     api_key: str = "",
-    provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    provider_name: str = "Облачный шлюз (Pollinations AI + резерв mistral)",
     model_name: str = "openai",
     literature_context: str = ""
 ) -> dict:
@@ -261,7 +165,7 @@ def step(
     raw_text = ""
     source_tag = model_name
 
-    # РЕЖИМ 1 + РЕЗЕРВНЫЙ РЕЖИМ 2: Открытый шлюз без ключа -> при сбое встроенная Qwen2.5-0.5B
+    # РЕЖИМ 1: Облачный шлюз Pollinations -> при сбое резервная модель mistral
     if mode == "keyless_hybrid":
         try:
             st.session_state.pollinations_last_error = ""
@@ -269,28 +173,20 @@ def step(
             source_tag = f"Шлюз:{model_name}"
         except Exception as e_gw:
             st.session_state.pollinations_last_error = str(e_gw)[:45]
+            fallback_model = "mistral" if model_name != "mistral" else "llama"
             try:
-
-                raw_text = run_embedded_llm(history, "Qwen/Qwen2.5-0.5B-Instruct")
-                source_tag = "Резерв:Qwen-0.5B"
-            except Exception as e_loc:
-                raw_text = f"⚠️ Оба контура недоступны (шлюз: {e_gw}; локальный резерв: {e_loc})."
+                raw_text = run_keyless_gateway(history, model_name=fallback_model)
+                source_tag = f"Резерв:{fallback_model}"
+            except Exception as e_fb:
+                _update_stream_monitor("")
+                raw_text = f"⚠️ Облачный шлюз временно недоступен ({e_gw}; резерв: {e_fb})."
                 source_tag = "Сбой"
 
-    # ЧИСТЫЙ РЕЖИМ 2: Только встроенная модель в контейнере
-    elif mode == "local_embedded":
-        try:
-            raw_text = run_embedded_llm(history, model_name)
-            source_tag = "Локально:Qwen-0.5B"
-        except Exception as e_loc:
-            raw_text = f"⚠️ Ошибка локальной модели: {e_loc}"
-            source_tag = "Сбой"
-
-    # РЕЖИМ 3: По ключу (если когда-нибудь решишь вставить)
+    # РЕЖИМ 2: По ключу (Gemini / OpenRouter)
     else:
         if not api_key or not api_key.strip():
             state.internal_thoughts.append("Выбран режим с ключом, но ключ не введён.")
-            return {"reply": "Переключи провайдера на **«Открытый шлюз без ключа»** в левой панели — там ключ не нужен."}
+            return {"reply": "Переключи провайдера на **«Облачный шлюз (Pollinations AI)»** в левой панели — там ключ берётся автоматически."}
         try:
             _increment_llm_calls(f"API:{model_name}")
             client = OpenAI(api_key=api_key.strip(), base_url=provider_cfg["base_url"])
@@ -305,6 +201,3 @@ def step(
         state.links_graph.append(new_link)
 
     return {"reply": reply}
-
-# Автоматический прогрев локальной модели при старте сервера/импорте модуля
-load_embedded_llm()
