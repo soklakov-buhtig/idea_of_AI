@@ -116,3 +116,14 @@ def get_generated_files() -> dict[str, str]:
     init_ram()
     return st.session_state.get("ram_generated_files", {})
 
+def save_edited_file(filename: str, content: str):
+    """Сохраняет отредактированную ИИ новую версию существующего файла библиотеки."""
+    init_ram()
+    if "ram_edited_files" not in st.session_state:
+        st.session_state.ram_edited_files = {}
+    st.session_state.ram_edited_files[filename] = content.strip() + "\n"
+
+def get_edited_files() -> dict[str, str]:
+    """Возвращает словарь {имя_файла: новое_содержимое} отредактированных файлов."""
+    init_ram()
+    return st.session_state.get("ram_edited_files", {})
