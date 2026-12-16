@@ -69,6 +69,12 @@ def init_session_state():
     if "apperception_done" not in st.session_state:
         st.session_state.apperception_done = False
 
+    if "llm_call_count" not in st.session_state:
+        st.session_state.llm_call_count = 0
+    if "last_llm_source" not in st.session_state:
+        st.session_state.last_llm_source = "ожидание"
+
+    
     if "attention_box" not in st.session_state:
         st.session_state.attention_box = (
             current_attention_box.init_box()
@@ -91,9 +97,47 @@ def init_session_state():
         ]
 
 
+def render_llm_counter(placeholder):
+    """Отрисовка крупного яркого счётчика обращений к ИИ в левом верхнем углу."""
+    calls = st.session_state.get("llm_call_count", 0)
+    last_src = st.session_state.get("last_llm_source", "ожидание")
+    with placeholder.container():
+        st.markdown(
+            f"""
+            <div style="
+                background: linear-gradient(135deg, #ff3b30 0%, #ff9500 100%);
+                color: #ffffff;
+                padding: 14px 16px;
+                border-radius: 12px;
+                margin-bottom: 12px;
+                border: 2px solid #ffd60a;
+                box-shadow: 0 4px 14px rgba(255, 59, 48, 0.45);
+                text-align: center;
+            ">
+                <div style="font-size: 13px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase;">
+                    ⚡ ОБРАЩЕНИЙ К ИИ
+                </div>
+                <div style="font-size: 42px; font-weight: 900; line-height: 1.05; margin: 4px 0;">
+                    {calls}
+                </div>
+                <div style="font-size: 12px; opacity: 0.95;">
+                    Последний вызов: <b>{last_src}</b>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+
 def render_sidebar():
     """Отрисовка левой панели гомеостаза, настроек LLM и статусов модулей."""
     with st.sidebar:
+        counter_placeholder = st.empty()
+        render_llm_counter(counter_placeholder)
+        st.session_state.llm_counter_hook = lambda: render_llm_counter(counter_placeholder)
+
+        st.title("🧠 idea_of_AI")
+
         st.title("🧠 idea_of_AI")
         st.caption("Прототип субъектного, умного и доброго ИИ")
 
