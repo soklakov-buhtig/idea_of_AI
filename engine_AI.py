@@ -43,9 +43,24 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     model.eval()
     return tokenizer, model
 
+def _increment_llm_calls(source_label: str = ""):
+    """Фиксирует каждое обращение к LLM и обновляет визуальный счётчик в интерфейсе."""
+    try:
+        if "llm_call_count" not in st.session_state:
+            st.session_state.llm_call_count = 0
+        st.session_state.llm_call_count += 1
+        st.session_state.last_llm_source = source_label
+        hook = st.session_state.get("llm_counter_hook")
+        if callable(hook):
+            hook()
+    except Exception:
+        pass
+
+
 def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct") -> str:
     """Генерация ответа локальной моделью внутри Streamlit Cloud без утечек памяти."""
     import torch
+    _increment_llm_calls("Qwen-0.5B (CPU)")
     tokenizer, model = load_embedded_llm(model_id)
     text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     inputs = tokenizer([text], return_tensors="pt")
@@ -66,6 +81,7 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
     """Обращение к открытому шлюзу без API-ключа (Вариант 1)."""
+    _increment_llm_calls(f"Шлюз:{model_name}")
     url = "https://" + "text.pollinations.ai/"
     payload = {
         "messages": messages,
@@ -121,23 +137,6 @@ def parse_llm_json(raw_text: str, cost: float, source_tag: str):
         new_link = ""
     return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link
 
-
-def parse_llm_json(raw_text: str, cost: float, source_tag: str):
-    cleaned = raw_text.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.strip("`")
-        if cleaned.startswith("json"):
-            cleaned = cleaned[4:].strip()
-    try:
-        parsed = json.loads(cleaned)
-        reply = parsed.get("reply", cleaned)
-        thought = parsed.get("thought", f"Такт завершён (расход {cost} ед. внимания).")
-        new_link = parsed.get("new_link", "")
-    except Exception:
-        reply = cleaned
-        thought = f"Прямой речевой отклик (расход {cost} ед. внимания)."
-        new_link = ""
-    return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link
 
 def step(
     user_input: str,
