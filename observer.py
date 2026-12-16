@@ -346,27 +346,14 @@ def initial_apperception(
     progress_callback=None
 ) -> str:
     """Первичная апперцепция: 3-файловый проход по библиотеке, сжатие в RAM и генерация первых 2 файлов."""
-    chunk_text = ""
-    all_notes = []
-
-    for pass_idx in range(1, 2):
-        def _on_step(idx, total, fname, stage, p=pass_idx):
-            if progress_callback:
-                progress_callback(p, 5, fname, f"проход {p}/5, шаг {idx}/3 — {stage}")
-
-        step_notes, last_text = throne.run_three_file_cycle(
-            query_text="психология внимание наблюдатель память субъект",
-            provider_name=provider_name,
-            model_name=model_name,
-            status_hook=_on_step
-        )
-        if last_text:
-            chunk_text = last_text
-        all_notes.extend(step_notes)
-        for n in step_notes:
-            state.internal_thoughts.append(f"[Старт {pass_idx}/5] {n}")
-
-    step_notes = all_notes
+    step_notes, chunk_text = throne.run_batch_library_pass(
+        query_text="психология внимание наблюдатель память субъект",
+        passes=1,
+        generate_limit=1,
+        status_hook=progress_callback
+    )
+    for n in step_notes:
+        state.internal_thoughts.append(f"[Старт] {n}")
 
 
     if hasattr(current_attention_box, "update_box") and chunk_text:
