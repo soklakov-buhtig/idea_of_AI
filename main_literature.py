@@ -122,10 +122,16 @@ def navigate_three_files(query_text: str, processed_list: list[str]) -> tuple[li
             target_third = b_file
             break
 
+    if not target_third:
+        unseen_archive = [f for f in _find_all_archive_files() if f not in processed_list]
+        if unseen_archive:
+            target_third = unseen_archive[0]
+
     if not target_third and existing_books:
         target_third = existing_books[0][1]
 
     if target_third:
+
         t_text = _read_text(target_third)
         if t_text:
             read_steps.append((target_third, t_text))
