@@ -43,7 +43,82 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     model.eval()
     return tokenizer, model
 
+def _increment_llm_calls(source_label: str = ""):
+    """Фиксирует каждое обращение к LLM и обновляет визуальный счётчик в интерфейсе."""
+    try:
+        if "llm_call_count" not in st.session_state:
+            st.session_state.llm_call_count = 0
+        st.session_state.llm_call_count += 1
+        st.session_state.last_llm_source = source_label
+        hook = st.session_state.get("llm_counter_hook")
+        if callable(hook):
+            hook()
+    except Exception:
+        pass
 
+
+def _update_stream_monitor(text: str = ""):
+    """Передаёт живой поток рождающихся токенов в плашку мониторинга интерфейса."""
+    try:
+        stream_hook = st.session_state.get("llm_stream_hook")
+        if callable(stream_hook):
+            stream_hook(text)
+    except Exception:
+        pass
+
+
+def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct") -> str:
+    """Потоковая генерация ответа локальной моделью (TextIteratorStreamer) с замером времени."""
+    import time
+    import threading
+    import torch
+    from transformers import TextIteratorStreamer
+
+    t0 = time.time()
+    _increment_llm_calls("Qwen-0.5B (CPU) • генерация...")
+    _update_stream_monitor("⏳ Подготовка контекста для Qwen2.5-0.5B...")
+
+    tokenizer, model = load_embedded_llm(model_id)
+    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    inputs = tokenizer([text], return_tensors="pt")
+
+    streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+    gen_kwargs = dict(
+        **inputs,
+        streamer=streamer,
+        max_new_tokens=260,
+        temperature=0.75,
+        top_p=0.9,
+        repetition_penalty=1.25,
+        do_sample=True,
+        pad_token_id=tokenizer.eos_token_id
+    )
+
+    def _run_gen():
+        with torch.no_grad():
+            model.generate(**gen_kwargs)
+
+    thread = threading.Thread(target=_run_gen)
+    thread.start()
+
+    chunks = []
+    for new_token in streamer:
+        chunks.append(new_token)
+        elapsed = time.time() - t0
+        preview = "".join(chunks).strip().replace("\n", " ")
+        if len(preview) > 140:
+            preview = "..." + preview[-137:]
+        _update_stream_monitor(f"💭 Нейросеть думает ({elapsed:.1f} сек): «{preview}»")
+
+    thread.join()
+    total_sec = time.time() - t0
+    st.session_state.last_llm_source = f"Qwen-0.5B (CPU) • {total_sec:.1f} сек"
+    hook = st.session_state.get("llm_counter_hook")
+    if callable(hook):
+        hook()
+    _update_stream_monitor("")
+
+    return "".join(chunks).strip()
 
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
