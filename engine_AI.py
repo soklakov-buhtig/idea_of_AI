@@ -168,9 +168,12 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
 def run_fast_llm(messages: list, model_name: str = "openai") -> str:
     """Универсальный вызов: сначала облачный GPU Pollinations, при сбое — локальная Qwen-0.5B."""
     try:
+        st.session_state.pollinations_last_error = ""
         return run_keyless_gateway(messages, model_name=model_name)
-    except Exception:
+    except Exception as e_gw:
+        st.session_state.pollinations_last_error = str(e_gw)[:45]
         return run_embedded_llm(messages)
+
 
 
 
@@ -254,10 +257,13 @@ def step(
     # РЕЖИМ 1 + РЕЗЕРВНЫЙ РЕЖИМ 2: Открытый шлюз без ключа -> при сбое встроенная Qwen2.5-0.5B
     if mode == "keyless_hybrid":
         try:
+            st.session_state.pollinations_last_error = ""
             raw_text = run_keyless_gateway(history, model_name=model_name)
             source_tag = f"Шлюз:{model_name}"
         except Exception as e_gw:
+            st.session_state.pollinations_last_error = str(e_gw)[:45]
             try:
+
                 raw_text = run_embedded_llm(history, "Qwen/Qwen2.5-0.5B-Instruct")
                 source_tag = "Резерв:Qwen-0.5B"
             except Exception as e_loc:
