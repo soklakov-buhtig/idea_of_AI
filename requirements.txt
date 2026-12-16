@@ -1,10 +1,4 @@
 streamlit
-numpy
-pandas
-plotly
-networkx
 requests
 openai
-transformers
-torch
-accelerate
+numpy
