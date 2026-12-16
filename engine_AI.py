@@ -123,7 +123,7 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
     _update_stream_monitor("")
 
     raw_out = "".join(chunks).strip()
-    raw_out = re.sub(r"```[a-zA-Z]*\n?", "", raw_out).replace("```", "").strip()
+#    raw_out = re.sub(r"```[a-zA-Z]*\n?", "", raw_out).replace("```", "").strip()
     return raw_out
 
 
