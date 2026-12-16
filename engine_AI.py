@@ -37,7 +37,8 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
-        torch_dtype=torch.bfloat16,
+#        torch_dtype=torch.bfloat16,
+        torch_dtype=torch.float32,
         low_cpu_mem_usage=True
     )
     model.eval()
@@ -86,7 +87,7 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
     gen_kwargs = dict(
         **inputs,
         streamer=streamer,
-        max_new_tokens=260,
+        max_new_tokens=110,
         temperature=0.75,
         top_p=0.9,
         repetition_penalty=1.25,
