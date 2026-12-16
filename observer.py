@@ -63,6 +63,7 @@ class ThroneObserver:
         query_text: str,
         passes: int = 5,
         generate_limit: int = 0,
+        edit_existing: bool = False,
         status_hook=None
     ) -> tuple[list[str], str]:
         """
