@@ -160,17 +160,28 @@ def render_sidebar():
 
         if hasattr(RAM, "get_generated_files"):
             gen_files = RAM.get_generated_files()
-            if gen_files:
-                st.caption("📚 **Новые файлы для библиотеки (готовы к загрузке):**")
-                for g_name, g_content in gen_files.items():
-                    st.download_button(
-                        label=f"📥 Скачать {g_name}",
-                        data=g_content,
-                        file_name=g_name,
-                        mime="text/plain",
-                        key=f"dl_gen_{g_name}_{len(st.session_state.messages)}",
-                        use_container_width=True
-                    )
+            for g_name, g_content in gen_files.items():
+                st.download_button(
+                    label=f"🆕 Сохранить новый файл: {g_name}",
+                    data=g_content,
+                    file_name=g_name,
+                    mime="text/plain",
+                    key=f"dl_gen_{g_name}_{len(st.session_state.messages)}",
+                    use_container_width=True
+                )
+
+        if hasattr(RAM, "get_edited_files"):
+            edited_files = RAM.get_edited_files()
+            for e_name, e_content in edited_files.items():
+                st.download_button(
+                    label=f"✏️ Сохранить новую версию: {e_name}",
+                    data=e_content,
+                    file_name=e_name,
+                    mime="text/plain",
+                    key=f"dl_edit_{e_name}_{len(st.session_state.messages)}",
+                    use_container_width=True
+                )
+
 
         
         st.markdown("---")
