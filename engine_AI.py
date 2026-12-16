@@ -37,6 +37,9 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     import torch
 
+    st.session_state.torch_build = torch.__version__
+    
+
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
