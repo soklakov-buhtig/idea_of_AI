@@ -1,6 +1,6 @@
 TOKEN_REGULATOR = 110  # Единый регулятор объёма генерации и сжатия входа
 
-
+import re
 import json
 import requests
 import streamlit as st
