@@ -76,7 +76,7 @@ def init_session_state():
 
     if "ram_generated_files" not in st.session_state:
         st.session_state.ram_generated_files = {
-            "draft_new_book.txt": "=== ЧЕРНОВИК НОВОГО ФАЙЛА БИБЛИОТЕКИ ===\n(Ожидает синтеза при пробуждении или первом такте...)\n"
+            "draft_new_book.txt": "=== ЧЕРНОВИК НОВОГО ФАЙЛА БИБЛИОТЕКИ =гланый вопрос: кто ты?==\n(Ожидает синтеза при пробуждении или первом такте...)\n"
         }
     if "ram_edited_files" not in st.session_state:
         st.session_state.ram_edited_files = {
