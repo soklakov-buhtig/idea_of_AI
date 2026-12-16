@@ -1,4 +1,6 @@
 TOKEN_REGULATOR = 110  # Единый регулятор объёма генерации и сжатия входа
+TORCH_BUILD = "не загружен"
+
 
 import re
 import json
@@ -36,6 +38,8 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     """Кэширует компактную LLM в памяти контейнера в компактном формате bfloat16 (~480 МБ)."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
     import torch
+    global TORCH_BUILD
+    TORCH_BUILD = torch.__version__
 
     st.session_state.torch_build = torch.__version__
     
