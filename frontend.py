@@ -294,27 +294,32 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
                 st.caption("Модуль `main_literature.py` пока пуст.")
 
 
-
     if user_input:
         st.session_state.messages.append({"role": "user", "content": user_input})
 
         if hasattr(observer, "observe_and_decide"):
-            with st.spinner("Трон и LLM осмысляют запрос..."):
-                reply = observer.observe_and_decide(
-                    user_input=user_input,
-                    state=st.session_state,
-                    empathy=empathy_weight,
-                    depth=depth_weight,
-                    api_key=api_key,
-                    provider_name=provider_name,
-                    model_name=model_name,
-                    on_attention_update=lambda: render_attention_box(box_placeholder)
-                )
+            stream_box = st.empty()
+            st.session_state.llm_stream_hook = (
+                lambda txt: stream_box.info(txt) if txt else stream_box.empty()
+            )
+            reply = observer.observe_and_decide(
+                user_input=user_input,
+                state=st.session_state,
+                empathy=empathy_weight,
+                depth=depth_weight,
+                api_key=api_key,
+                provider_name=provider_name,
+                model_name=model_name,
+                on_attention_update=lambda: render_attention_box(box_placeholder)
+            )
+            stream_box.empty()
+            st.session_state.llm_stream_hook = None
         else:
             reply = "Ошибка: центральный модуль `observer.py` не найден."
 
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()
+
 
 
 
@@ -333,12 +338,17 @@ def run_app():
     render_attention_box(box_placeholder)
 
     # Первичная апперцепция при загрузке страницы (до первого вопроса пользователя)
+
     if not st.session_state.apperception_done:
         st.session_state.apperception_done = True
         if hasattr(observer, "initial_apperception"):
             status_box = st.empty()
+            stream_box = st.empty()
             prog_bar = st.progress(0)
             status_box.info("🌅 Полное пробуждение: начинаю пошаговое чтение архива в RAM...")
+            st.session_state.llm_stream_hook = (
+                lambda txt: stream_box.caption(txt) if txt else stream_box.empty()
+            )
 
             def _on_progress(idx, total, fname, stage):
                 pct = int((idx / max(1, total)) * 100) if total > 0 else 50
@@ -357,9 +367,12 @@ def run_app():
             )
             prog_bar.empty()
             status_box.empty()
+            stream_box.empty()
+            st.session_state.llm_stream_hook = None
             render_attention_box(box_placeholder)
         else:
             first_thought = "Я на Троне. Объём внимания заряжен, фон тихий. О чём подумаем?"
         st.session_state.messages.append({"role": "assistant", "content": first_thought})
+
 
     render_main_workspace(provider_name, model_name, api_key, empathy_weight, depth_weight, box_placeholder)
