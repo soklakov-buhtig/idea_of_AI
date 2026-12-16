@@ -65,7 +65,7 @@ def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
 
     client = OpenAI(
         api_key=secret_key.strip(),
-        base_url="https://pollinations.ai"
+        base_url="https://gen.pollinations.ai/v1"
     )
     response = client.chat.completions.create(
         model=model_name,
