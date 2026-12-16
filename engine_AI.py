@@ -129,17 +129,29 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
 
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
-    """Обращение к открытому шлюзу без API-ключа (Вариант 1)."""
-    _increment_llm_calls(f"Шлюз:{model_name}")
-    url = "https://" + "text.pollinations.ai/"
-    payload = {
-        "messages": messages,
-        "model": model_name,
-        "jsonMode": True
-    }
-    resp = requests.post(url, json=payload, timeout=8)
-    resp.raise_for_status()
-    return resp.text.strip()
+    """Обращение к новому шлюзу Pollinations AI (gen.pollinations.ai/v1) с ключом из Secrets."""
+    _increment_llm_calls(f"Pollinations:{model_name}")
+    secret_key = ""
+    try:
+        secret_key = st.secrets.get("POLLINATIONS_API_KEY", "")
+    except Exception:
+        secret_key = ""
+
+    if not secret_key:
+        raise ValueError("Не задан POLLINATIONS_API_KEY в Secrets")
+
+    client = OpenAI(
+        api_key=secret_key.strip(),
+        base_url="https://pollinations.ai"
+    )
+    response = client.chat.completions.create(
+        model=model_name,
+        messages=messages,
+        max_tokens=TOKEN_REGULATOR,
+        temperature=0.7
+    )
+    return response.choices[0].message.content.strip()
+
 
 def build_system_prompt(attention: float, empathy: float, depth: float, literature_context: str = "") -> str:
     energy_state = (
