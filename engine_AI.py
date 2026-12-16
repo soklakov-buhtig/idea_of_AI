@@ -1,3 +1,6 @@
+TOKEN_REGULATOR = 110  # Единый регулятор объёма генерации и сжатия входа
+
+
 import json
 import requests
 import streamlit as st
@@ -87,7 +90,7 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
     gen_kwargs = dict(
         **inputs,
         streamer=streamer,
-        max_new_tokens=260,
+        max_new_tokens=TOKEN_REGULATOR,
         temperature=0.75,
         top_p=0.9,
         repetition_penalty=1.25,
@@ -119,7 +122,10 @@ def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct
         hook()
     _update_stream_monitor("")
 
-    return "".join(chunks).strip()
+    raw_out = "".join(chunks).strip()
+    raw_out = re.sub(r"```[a-zA-Z]*\n?", "", raw_out).replace("```", "").strip()
+    return raw_out
+
 
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
