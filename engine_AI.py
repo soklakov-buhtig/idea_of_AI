@@ -43,40 +43,7 @@ def load_embedded_llm(model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
     model.eval()
     return tokenizer, model
 
-def _increment_llm_calls(source_label: str = ""):
-    """Фиксирует каждое обращение к LLM и обновляет визуальный счётчик в интерфейсе."""
-    try:
-        if "llm_call_count" not in st.session_state:
-            st.session_state.llm_call_count = 0
-        st.session_state.llm_call_count += 1
-        st.session_state.last_llm_source = source_label
-        hook = st.session_state.get("llm_counter_hook")
-        if callable(hook):
-            hook()
-    except Exception:
-        pass
 
-
-def run_embedded_llm(messages: list, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct") -> str:
-    """Генерация ответа локальной моделью внутри Streamlit Cloud без утечек памяти."""
-    import torch
-    _increment_llm_calls("Qwen-0.5B (CPU)")
-    tokenizer, model = load_embedded_llm(model_id)
-    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer([text], return_tensors="pt")
-    with torch.no_grad():
-        outputs = model.generate(
-            **inputs,
-            max_new_tokens=260,
-            temperature=0.75,
-            top_p=0.9,
-            repetition_penalty=1.25,
-            do_sample=True,
-            pad_token_id=tokenizer.eos_token_id
-        )
-
-    generated_ids = outputs[0][len(inputs.input_ids[0]):]
-    return tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
 
 
 def run_keyless_gateway(messages: list, model_name: str = "openai") -> str:
