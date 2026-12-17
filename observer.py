@@ -55,6 +55,7 @@ try:
 except Exception:
     RAM = None
 
+
 def _build_marked_ram_block() -> str:
     """Формирует явно выделенный в промпте блок оперативной памяти RAM.py."""
     ram_text = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
@@ -92,11 +93,111 @@ def _read_requested_file(filename: str) -> tuple[str, str]:
             except Exception:
                 pass
     return clean_name, ""
-
-
 class ThroneObserver:
-    """Центральный Наблюдатель («Трон»): дирижирует вниманием, RAM.py, моралью и LLM."""
+    """Центральный Наблюдатель («Трон»): 2-вызовный цикл (выбор файла -> чтение и ответ)."""
 
+    def _two_step_thought(
+        self,
+        user_query: str,
+        state,
+        empathy: float,
+        depth: float,
+        api_key: str,
+        provider_name: str,
+        model_name: str,
+        status_hook=None,
+        is_wakeup: bool = False
+    ) -> str:
+        box_prompt = (
+            current_attention_box.format_for_prompt(state.attention_box)
+            if hasattr(current_attention_box, "format_for_prompt")
+            else ""
+        )
+        if status_hook:
+            status_hook(1, 2, "Каталог", "ИИ выбирает нужный файл из библиотеки...")
+
+        select_ctx = f"{box_prompt}\n\n{_build_marked_ram_block()}\n\n{_get_catalog_for_prompt()}".strip()
+        select_prompt = (
+            f"Запрос: «{user_query}».\n"
+            "Выбери ОДИН самый нужный сейчас файл из каталога (непрочитанный `⏳` или заглушку) "
+            "и укажи его точное имя в поле `request_file`."
+        )
+
+        res1 = engine_AI.step(
+            user_input=select_prompt,
+            state=state,
+            empathy=empathy,
+            depth=depth,
+            api_key=api_key,
+            provider_name=provider_name,
+            model_name=model_name,
+            literature_context=select_ctx
+        )
+        fname, ftext = _read_requested_file(res1.get("request_file", ""))
+
+        file_block = ""
+        if fname and ftext:
+            if hasattr(RAM, "mark_file_processed"):
+                RAM.mark_file_processed(fname)
+            state.internal_thoughts.append(f"[Навигатор] ИИ запросила и прочитала `{fname}`.")
+            if status_hook:
+                status_hook(2, 2, fname, "читаю запрошенный файл и формирую ответ...")
+            file_block = f"=== ЗАПРОШЕННЫЙ ФАЙЛ: {fname} ===\n{ftext[:2400]}\n=== КОНЕЦ ФАЙЛА ==="
+
+            if hasattr(RAM, "write_ram") and hasattr(engine_AI, "run_fast_llm"):
+                try:
+                    new_ram = engine_AI.run_fast_llm([
+                        {"role": "system", "content": "Обнови RAM.py, вплетя 2–3 смысла из прочитанного файла без повторов (до 7 пунктов)."},
+                        {"role": "user", "content": f"{_build_marked_ram_block()}\n\n{file_block[:1800]}"}
+                    ], model_name=model_name)
+                    if new_ram and len(new_ram.strip()) > 15:
+                        RAM.write_ram(new_ram)
+                except Exception:
+                    pass
+
+            if is_wakeup and hasattr(RAM, "save_edited_file") and hasattr(engine_AI, "run_fast_llm"):
+                try:
+                    edited = engine_AI.run_fast_llm([
+                        {"role": "system", "content": "Сохрани структуру файла, дополнив 1–2 выводами из RAM без воды."},
+                        {"role": "user", "content": f"Файл: {fname}\n{ftext[:1000]}\n\n{_build_marked_ram_block()}"}
+                    ], model_name=model_name)
+                    if edited and len(edited.strip()) > 20:
+                        RAM.save_edited_file(fname, edited)
+                except Exception:
+                    pass
+
+        elif fname and not ftext:
+            state.internal_thoughts.append(f"[Навигатор] ИИ запросила заглушку `{fname}` — синтезирую.")
+            if status_hook:
+                status_hook(2, 2, fname, "синтезирую запрошенный файл...")
+            if hasattr(RAM, "save_generated_file") and hasattr(engine_AI, "run_fast_llm"):
+                try:
+                    gen_text = engine_AI.run_fast_llm([
+                        {"role": "system", "content": "Сформируй текстовый файл-оглавление для библиотеки (4–6 пунктов на русском)."},
+                        {"role": "user", "content": f"Файл: {fname}\n{_build_marked_ram_block()}"}
+                    ], model_name=model_name)
+                    if gen_text and len(gen_text.strip()) > 20:
+                        RAM.save_generated_file(fname, f"=== СИНТЕЗИРОВАННЫЙ ФАЙЛ: {fname} ===\n\n{gen_text}")
+                        file_block = f"=== СИНТЕЗИРОВАННЫЙ ФАЙЛ: {fname} ===\n{gen_text}\n=== КОНЕЦ ФАЙЛА ==="
+                except Exception:
+                    pass
+        else:
+            state.internal_thoughts.append("[Навигатор] ИИ обошлась без нового файла.")
+            if status_hook:
+                status_hook(2, 2, "RAM.py", "формирую ответ...")
+
+        final_ctx = f"{box_prompt}\n\n{_build_marked_ram_block()}\n\n{file_block}".strip()
+        res2 = engine_AI.step(
+            user_input=user_query,
+            state=state,
+            empathy=empathy,
+            depth=depth,
+            api_key=api_key,
+            provider_name=provider_name,
+            model_name=model_name,
+            literature_context=final_ctx
+        )
+        return res2.get("reply", res1.get("reply", ""))
     def process_cycle(
         self,
         user_input: str,
@@ -104,7 +205,7 @@ class ThroneObserver:
         empathy: float = 0.85,
         depth: float = 0.75,
         api_key: str = "",
-        provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+        provider_name: str = "Облачный шлюз (Pollinations AI + резерв mistral)",
         on_attention_update=None,
         model_name: str = "openai"
     ) -> str:
@@ -119,39 +220,20 @@ class ThroneObserver:
             state.internal_thoughts.append(f"[Трон] Отказ от такта: внимание ({state.attention:.1f}%) ниже порога ({status_note}).")
             return "Мой объём внимания сейчас исчерпан. Нажми **«Восстановить внимание»** в левой панели."
 
-        state.attention = max(0.0, state.attention - cost)
-
         if hasattr(current_attention_box, "init_box") and "attention_box" not in state:
             state.attention_box = current_attention_box.init_box()
-        box_prompt = (
-            current_attention_box.format_for_prompt(state.attention_box)
-            if hasattr(current_attention_box, "format_for_prompt")
-            else ""
-        )
-        step_notes, _ = self.run_batch_library_pass(
-            query_text=user_input,
-            passes=5,
-            generate_limit=0
-        )
-        for n in step_notes:
-            state.internal_thoughts.append(f"[Библиотека] {n}")
 
-
-        ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
-        lit_ctx = f"{box_prompt}\n{ram_ctx}".strip()
         if hasattr(engine_AI, "step"):
-            state.attention = state.attention + cost
-            res = engine_AI.step(
-                user_input=user_input,
+            reply_text = self._two_step_thought(
+                user_query=user_input,
                 state=state,
                 empathy=empathy,
                 depth=depth,
                 api_key=api_key,
                 provider_name=provider_name,
                 model_name=model_name,
-                literature_context=lit_ctx
+                is_wakeup=False
             )
-            reply_text = res.get("reply", "")
 
             if hasattr(current_attention_box, "update_box"):
                 state.attention_box = current_attention_box.update_box(
@@ -185,7 +267,7 @@ def observe_and_decide(
     empathy: float = 0.85,
     depth: float = 0.75,
     api_key: str = "",
-    provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    provider_name: str = "Облачный шлюз (Pollinations AI + резерв mistral)",
     on_attention_update=None,
     model_name: str = "openai"
 ) -> str:
@@ -206,87 +288,43 @@ def initial_apperception(
     empathy: float = 0.85,
     depth: float = 0.75,
     api_key: str = "",
-    provider_name: str = "Открытый шлюз без ключа (Pollinations AI + резерв Qwen-0.5B)",
+    provider_name: str = "Облачный шлюз (Pollinations AI + резерв mistral)",
     model_name: str = "openai",
     progress_callback=None
 ) -> str:
-    """Первичная апперцепция: 3-файловый проход по библиотеке, сжатие в RAM и генерация первых 2 файлов."""
+    """Первичная апперцепция: ИИ сама выбирает первый файл из каталога, читает его и формулирует входной фокус."""
+    if not hasattr(engine_AI, "step"):
+        return "Я на Троне. Объём внимания заряжен. О чём подумаем?"
 
-
-    
-    step_notes, chunk_text = throne.run_batch_library_pass(
-        query_text="психология внимание наблюдатель память субъект",
-        passes=5,
-        generate_limit=1,
-        edit_existing=True,
-        status_hook=progress_callback
+    internal_impulse = (
+        "Пробуждение контура. Изучи каталог библиотеки, запроси один самый важный файл, "
+        "прочитай его и сформулируй в 2–3 коротких живых предложениях, с каким фокусом ты входишь в диалог."
     )
-    for n in step_notes:
-        state.internal_thoughts.append(f"[Старт] {n}")
 
+    reply_text = throne._two_step_thought(
+        user_query=internal_impulse,
+        state=state,
+        empathy=empathy,
+        depth=depth,
+        api_key=api_key,
+        provider_name=provider_name,
+        model_name=model_name,
+        status_hook=progress_callback,
+        is_wakeup=True
+    )
 
-    if hasattr(current_attention_box, "update_box") and chunk_text:
+    if hasattr(current_attention_box, "update_box"):
         state.attention_box = current_attention_box.update_box(
             current_tokens=state.get("attention_box", []),
-            user_input=chunk_text[:300],
-            reply_text=" ".join(step_notes),
+            user_input="пробуждение библиотека память",
+            reply_text=reply_text,
             attention_level=state.attention,
             depth=depth
         )
-        if progress_callback:
-            progress_callback(3, 3, "RAM.py", "обновляю фокус и формирую мысль...")
-
-    ram_ctx = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
-    box_prompt = (
-        current_attention_box.format_for_prompt(state.attention_box)
-        if hasattr(current_attention_box, "format_for_prompt")
-        else ""
-    )
-
-    internal_impulse = (
-        "Пробуждение контура завершено. Ты прошёл 3 узла библиотеки и обновил оперативную память (RAM). "
-        "Сформулируй в 2–3 коротких живых предложениях, с каким фокусом ты входишь в диалог."
-    )
-    full_ctx = f"{box_prompt}\n{ram_ctx}".strip()
-
-    if hasattr(engine_AI, "step"):
-        res = engine_AI.step(
-            user_input=internal_impulse,
-            state=state,
-            empathy=empathy,
-            depth=depth,
-            api_key=api_key,
-            provider_name=provider_name,
-            model_name=model_name,
-            literature_context=full_ctx
+    if hasattr(my_memory, "evaluate_and_update"):
+        my_memory.evaluate_and_update(
+            user_input="[Пробуждение контура]",
+            reply_text=reply_text
         )
-        reply_text = res.get("reply", "")
-        if hasattr(current_attention_box, "update_box"):
-            state.attention_box = current_attention_box.update_box(
-                current_tokens=state.get("attention_box", []),
-                user_input="пробуждение библиотека память",
-                reply_text=reply_text,
-                attention_level=state.attention,
-                depth=depth
-            )
-        if hasattr(my_memory, "evaluate_and_update"):
-            my_memory.evaluate_and_update(
-                user_input="[Пробуждение контура]",
-                reply_text=reply_text
-            )
 
-        gen_files = RAM.get_generated_files() if hasattr(RAM, "get_generated_files") else {}
-        edited_files = RAM.get_edited_files() if hasattr(RAM, "get_edited_files") else {}
-        summary_parts = []
-        if gen_files:
-            summary_parts.append(f"🆕 **Новый файл в библиотеку:** `{list(gen_files.keys())[0]}`")
-        if edited_files:
-            summary_parts.append(f"✏️ **Новая версия файла:** `{list(edited_files.keys())[0]}`")
-        if summary_parts:
-            header = "📚 **Редакция библиотеки при пробуждении:**\n" + "\n".join(summary_parts) + "\n*(Кнопки сохранения обоих файлов в левой панели)*\n\n"
-            reply_text = header + reply_text
-
-
-        return reply_text
-
-    return "Я на Троне. Трёхфайловый проход по библиотеке завершён. О чём подумаем?"
+    return reply_text
