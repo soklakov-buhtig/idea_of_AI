@@ -144,7 +144,7 @@ def list_sources(processed_list: list[str] | None = None, redundant_list: list[s
     redundant = redundant_list or []
     sources = [f"🗂️ Главный каталог: `{ROOT_CATALOG}` ({'активен' if os.path.isfile(ROOT_CATALOG) else 'не найден'})"]
 
-    for path in sorted(glob.glob("book_of_books_*.txt")):
+    for path in sorted(glob.glob("book_*.txt")):
         sources.append(f"📚 Раздел: `{path}`")
 
     for path in _find_all_archive_files():
