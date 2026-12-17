@@ -312,6 +312,7 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
             if hasattr(main_literature, "list_sources"):
                 st.caption("Подключённые опоры и файлы прожитого опыта:")
                 done_list = RAM.get_processed_files() if hasattr(RAM, "get_processed_files") else []
+                last_read = done_list[-1] if done_list else "пока не выбран"
                 st.success(f"📖 Последний прочитанный файл: `{last_read}`")
                 st.caption("Подключённые опоры и файлы прожитого опыта:")
                 red_list = [r["file"] for r in RAM.get_redundant_recommendations(20)] if hasattr(RAM, "get_redundant_recommendations") else []
