@@ -1,4 +1,5 @@
 import os
+import re
 
 try:
     import attention_volume
@@ -79,10 +80,10 @@ def _get_catalog_for_prompt() -> str:
     items = main_literature.list_sources(done_list, red_list)
     return "=== КАТАЛОГ ФАЙЛОВ БИБЛИОТЕКИ ===\n" + "\n".join(f"- {it}" for it in items) + "\n=== КОНЕЦ КАТАЛОГА ==="
 
-
 def _read_requested_file(filename: str) -> tuple[str, str]:
     """Ищет и читает запрошенный ИИ файл. Возвращает (точное_имя, содержимое)."""
-    clean_name = os.path.basename(filename.strip().strip("`'\""))
+    m = re.search(r"([a-zA-Z0-9_.\-\(\)\s]+?\.txt)", filename or "")
+    clean_name = os.path.basename(m.group(1).strip()) if m else ""
     if not clean_name:
         return "", ""
     for path in [clean_name, os.path.join("literature", clean_name)]:
@@ -93,6 +94,7 @@ def _read_requested_file(filename: str) -> tuple[str, str]:
             except Exception:
                 pass
     return clean_name, ""
+
 class ThroneObserver:
     """Центральный Наблюдатель («Трон»): 2-вызовный цикл (выбор файла -> чтение и ответ)."""
 
