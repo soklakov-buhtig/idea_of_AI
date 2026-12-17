@@ -55,6 +55,44 @@ try:
 except Exception:
     RAM = None
 
+def _build_marked_ram_block() -> str:
+    """Формирует явно выделенный в промпте блок оперативной памяти RAM.py."""
+    ram_text = RAM.read_ram() if hasattr(RAM, "read_ram") else ""
+    draft_files = RAM.get_generated_files() if hasattr(RAM, "get_generated_files") else {}
+    draft_text = "\n".join(draft_files.values()).strip()
+    parts = ["=== ОПЕРАТИВНАЯ ПАМЯТЬ (RAM.py) ==="]
+    if draft_text:
+        parts.append(f"[Активный черновик / главный вопрос]:\n{draft_text[:500]}")
+    if ram_text:
+        parts.append(ram_text)
+    parts.append("=== КОНЕЦ ОПЕРАТИВНОЙ ПАМЯТИ ===")
+    return "\n".join(parts)
+
+
+def _get_catalog_for_prompt() -> str:
+    """Возвращает список файлов библиотеки со статусами для осознанного выбора ИИ."""
+    if not hasattr(main_literature, "list_sources"):
+        return ""
+    done_list = RAM.get_processed_files() if hasattr(RAM, "get_processed_files") else []
+    red_list = [r["file"] for r in RAM.get_redundant_recommendations(20)] if hasattr(RAM, "get_redundant_recommendations") else []
+    items = main_literature.list_sources(done_list, red_list)
+    return "=== КАТАЛОГ ФАЙЛОВ БИБЛИОТЕКИ ===\n" + "\n".join(f"- {it}" for it in items) + "\n=== КОНЕЦ КАТАЛОГА ==="
+
+
+def _read_requested_file(filename: str) -> tuple[str, str]:
+    """Ищет и читает запрошенный ИИ файл. Возвращает (точное_имя, содержимое)."""
+    clean_name = os.path.basename(filename.strip().strip("`'\""))
+    if not clean_name:
+        return "", ""
+    for path in [clean_name, os.path.join("literature", clean_name)]:
+        if os.path.isfile(path):
+            try:
+                with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                    return clean_name, f.read().strip()
+            except Exception:
+                pass
+    return clean_name, ""
+
 
 class ThroneObserver:
     """Центральный Наблюдатель («Трон»): дирижирует вниманием, RAM.py, моралью и LLM."""
