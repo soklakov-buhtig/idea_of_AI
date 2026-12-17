@@ -95,6 +95,7 @@ def _read_requested_file(filename: str) -> tuple[str, str]:
                 pass
     return clean_name, ""
 
+
 class ThroneObserver:
     """Центральный Наблюдатель («Трон»): 2-вызовный цикл (выбор файла -> чтение и ответ)."""
 
@@ -118,24 +119,28 @@ class ThroneObserver:
         if status_hook:
             status_hook(1, 2, "Каталог", "ИИ выбирает нужный файл из библиотеки...")
 
-        select_ctx = f"{box_prompt}\n\n{_build_marked_ram_block()}\n\n{_get_catalog_for_prompt()}".strip()
-        select_prompt = (
-            f"Запрос: «{user_query}».\n"
-            "Выбери ОДИН самый нужный сейчас файл из каталога (непрочитанный `⏳` или заглушку) "
-            "и укажи его точное имя в поле `request_file`."
-        )
+        done_set = set(RAM.get_processed_files()) if hasattr(RAM, "get_processed_files") else set()
+        catalog_lines = [
+            line for line in _get_catalog_for_prompt().splitlines()
+            if "✅ в RAM" not in line and not any(d in line for d in done_set)
+        ]
 
-        res1 = engine_AI.step(
-            user_input=select_prompt,
-            state=state,
-            empathy=empathy,
-            depth=depth,
-            api_key=api_key,
-            provider_name=provider_name,
-            model_name=model_name,
-            literature_context=select_ctx
-        )
-        fname, ftext = _read_requested_file(res1.get("request_file", ""))
+        select_prompt = [
+            {
+                "role": "system",
+                "content": (
+                    "Ты — навигатор памяти idea_of_AI. Выбери из списка ОДИН непрочитанный файл "
+                    "(с пометкой `⏳ в архиве` или книгу `book_*.txt`), который лучше всего поможет ответить на запрос. "
+                    "Верни ТОЛЬКО имя этого файла (например: learned_experience (1).txt) без лишних слов."
+                )
+            },
+            {
+                "role": "user",
+                "content": f"Запрос: {user_query}\n\n{_build_marked_ram_block()}\n\n" + "\n".join(catalog_lines)
+            }
+        ]
+        raw_choice = engine_AI.run_fast_llm(select_prompt, model_name=model_name)
+        fname, ftext = _read_requested_file(raw_choice)
 
         file_block = ""
         if fname and ftext:
@@ -199,7 +204,9 @@ class ThroneObserver:
             model_name=model_name,
             literature_context=final_ctx
         )
-        return res2.get("reply", res1.get("reply", ""))
+ #       return res2.get("reply", res1.get("reply", ""))
+        return res2.get("reply", "")
+
     def process_cycle(
         self,
         user_input: str,
