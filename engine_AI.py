@@ -108,12 +108,14 @@ def build_system_prompt(attention: float, empathy: float, depth: float, literatu
 
 {f"Опорные принципы и тексты:{chr(10)}{literature_context}" if literature_context else ""}
 
-Верни ответ СТРОГО в формате JSON без markdown-обёрток с тремя полями:
+Верни ответ СТРОГО в формате JSON без markdown-обёрток с четырьмя полями:
 {{
   "reply": "Твой живой, честный и точный ответ собеседнику во внешний диалог на русском языке",
   "thought": "Твоя внутренняя фоновая мысль (что ты на самом деле заметил, оценил и решил с точки зрения внимания и добра)",
-  "new_link": "Короткая смысловая связка в формате 'Понятие А <-> Понятие Б', которую стоит добавить в граф памяти"
+  "new_link": "Короткая смысловая связка в формате 'Понятие А <-> Понятие Б', которую стоит добавить в граф памяти",
+  "request_file": "Точное имя ОДНОГО файла из списка библиотеки (например, learned_experience (18).txt или book_others_distillation.txt), который нужно прочитать прямо сейчас, или пустая строка \"\""
 }}"""
+
 
 def parse_llm_json(raw_text: str, cost: float, source_tag: str):
     cleaned = raw_text.strip()
@@ -126,13 +128,17 @@ def parse_llm_json(raw_text: str, cost: float, source_tag: str):
         reply = parsed.get("reply", cleaned)
         thought = parsed.get("thought", f"Такт завершён (расход {cost} ед. внимания).")
         new_link = parsed.get("new_link", "")
+        req_file = str(parsed.get("request_file", "") or "").strip()
     except Exception:
         m_rep = re.search(r'"reply"\s*:\s*"(.*?)"(?=\s*,\s*"|\s*\})', cleaned, re.DOTALL)
         m_th = re.search(r'"thought"\s*:\s*"(.*?)"(?=\s*,\s*"|\s*\})', cleaned, re.DOTALL)
+        m_req = re.search(r'"request_file"\s*:\s*"(.*?)"', cleaned, re.DOTALL)
         reply = m_rep.group(1) if m_rep else cleaned
         thought = m_th.group(1) if m_th else f"Прямой речевой отклик (расход {cost} ед. внимания)."
         new_link = ""
-    return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link
+        req_file = m_req.group(1).strip() if m_req else ""
+    return reply, f"[{source_tag} | -{cost} вним.] {thought}", new_link, req_file
+
 
 def step(
     user_input: str,
@@ -208,9 +214,9 @@ def step(
         except Exception as e:
             raw_text = f"⚠️ Ошибка API: {e}"
 
-    reply, thought_line, new_link = parse_llm_json(raw_text, cost, source_tag)
+    reply, thought_line, new_link, req_file = parse_llm_json(raw_text, cost, source_tag)
     state.internal_thoughts.append(thought_line)
     if new_link and new_link not in state.links_graph:
         state.links_graph.append(new_link)
 
-    return {"reply": reply}
+    return {"reply": reply, "request_file": req_file}
