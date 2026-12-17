@@ -159,8 +159,21 @@ def step(
 
     system_prompt = build_system_prompt(state.attention, empathy, depth, literature_context)
     history = [{"role": "system", "content": system_prompt}]
-    for msg in state.messages[-6:]:
-        history.append({"role": msg["role"], "content": msg["content"]})
+    recent_msgs = state.messages[-6:]
+    pending_img = state.get("pending_image_url") if hasattr(state, "get") else None
+    for idx, msg in enumerate(recent_msgs):
+        is_last_user = (idx == len(recent_msgs) - 1) and (msg["role"] == "user") and bool(pending_img)
+        if is_last_user:
+            history.append({
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": msg["content"]},
+                    {"type": "image_url", "image_url": {"url": pending_img}}
+                ]
+            })
+        else:
+            history.append({"role": msg["role"], "content": msg["content"]})
+
 
     raw_text = ""
     source_tag = model_name
