@@ -285,9 +285,16 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
         with chat_container:
             for msg in st.session_state.messages:
                 with st.chat_message(msg["role"]):
-                    st.markdown(msg["content"])
+                    if msg.get("image_bytes"):
+                        st.image(msg["image_bytes"], width=360)
+                    if msg.get("content"):
+                        st.markdown(msg["content"])
 
-        user_input = st.chat_input("Напиши мысль, задачу или вопрос...")
+        chat_submission = st.chat_input(
+            "Напиши мысль, задачу или вставь скриншот (Ctrl+V)...",
+            accept_file=True,
+            file_type=["png", "jpg", "jpeg", "webp"]
+        )
 
     with col_mind:
         st.subheader("👁️ Внутренний контур (`thoughts_AI` & `links`)")
@@ -307,37 +314,63 @@ def render_main_workspace(provider_name, model_name, api_key, empathy_weight, de
                 done_list = RAM.get_processed_files() if hasattr(RAM, "get_processed_files") else []
                 red_list = [r["file"] for r in RAM.get_redundant_recommendations(20)] if hasattr(RAM, "get_redundant_recommendations") else []
                 for item in main_literature.list_sources(done_list, red_list):
-
                     st.write(f"• {item}")
             else:
                 st.caption("Модуль `main_literature.py` пока пуст.")
 
-
-    if user_input:
-        st.session_state.messages.append({"role": "user", "content": user_input})
-
-        if hasattr(observer, "observe_and_decide"):
-            stream_box = st.empty()
-            st.session_state.llm_stream_hook = (
-                lambda txt: stream_box.info(txt) if txt else stream_box.empty()
-            )
-            reply = observer.observe_and_decide(
-                user_input=user_input,
-                state=st.session_state,
-                empathy=empathy_weight,
-                depth=depth_weight,
-                api_key=api_key,
-                provider_name=provider_name,
-                model_name=model_name,
-                on_attention_update=lambda: render_attention_box(box_placeholder)
-            )
-            stream_box.empty()
-            st.session_state.llm_stream_hook = None
+    if chat_submission:
+        user_text = ""
+        uploaded_files = []
+        if isinstance(chat_submission, str):
+            user_text = chat_submission.strip()
         else:
-            reply = "Ошибка: центральный модуль `observer.py` не найден."
+            user_text = (getattr(chat_submission, "text", "") or "").strip()
+            uploaded_files = list(getattr(chat_submission, "files", []) or [])
 
-        st.session_state.messages.append({"role": "assistant", "content": reply})
-        st.rerun()
+        img_bytes = None
+        img_data_url = None
+        if uploaded_files:
+            import base64
+            f_obj = uploaded_files[0]
+            img_bytes = f_obj.getvalue()
+            mime = getattr(f_obj, "type", None) or "image/png"
+            b64_str = base64.b64encode(img_bytes).decode("utf-8")
+            img_data_url = f"data:{mime};base64,{b64_str}"
+            if not user_text:
+                user_text = "Рассмотри прикреплённый скриншот и ответь по сути."
+
+        if user_text or img_data_url:
+            st.session_state.pending_image_url = img_data_url
+            st.session_state.messages.append({
+                "role": "user",
+                "content": user_text,
+                "image_bytes": img_bytes
+            })
+
+            if hasattr(observer, "observe_and_decide"):
+                stream_box = st.empty()
+                st.session_state.llm_stream_hook = (
+                    lambda txt: stream_box.info(txt) if txt else stream_box.empty()
+                )
+                reply = observer.observe_and_decide(
+                    user_input=user_text,
+                    state=st.session_state,
+                    empathy=empathy_weight,
+                    depth=depth_weight,
+                    api_key=api_key,
+                    provider_name=provider_name,
+                    model_name=model_name,
+                    on_attention_update=lambda: render_attention_box(box_placeholder)
+                )
+                stream_box.empty()
+                st.session_state.llm_stream_hook = None
+            else:
+                reply = "Ошибка: центральный модуль `observer.py` не найден."
+
+            st.session_state.pending_image_url = None
+            st.session_state.messages.append({"role": "assistant", "content": reply})
+            st.rerun()
+
 
 
 
