@@ -162,16 +162,29 @@ class ThroneObserver:
                 except Exception:
                     pass
 
-            if is_wakeup and hasattr(RAM, "save_edited_file") and hasattr(engine_AI, "run_fast_llm"):
+            if hasattr(RAM, "save_edited_file") and hasattr(engine_AI, "run_fast_llm"):
                 try:
-                    edited = engine_AI.run_fast_llm([
-                        {"role": "system", "content": "Сохрани структуру файла, дополнив 1–2 выводами из RAM без воды."},
-                        {"role": "user", "content": f"Файл: {fname}\n{ftext[:1000]}\n\n{_build_marked_ram_block()}"}
+                    tail_ctx = ftext[-1000:]
+                    addition = engine_AI.run_fast_llm([
+                        {
+                            "role": "system",
+                            "content": (
+                                "Ты дописываешь продолжение в конец существующего файла. "
+                                "НЕ повторяй текст файла с начала! Напиши ТОЛЬКО 2–4 новых осмысленных абзаца/пункта "
+                                "в логическое продолжение хвоста файла на основе оперативной памяти RAM."
+                            )
+                        },
+                        {
+                            "role": "user",
+                            "content": f"Хвост файла `{fname}`:\n{tail_ctx}\n\n{_build_marked_ram_block()}"
+                        }
                     ], model_name=model_name)
-                    if edited and len(edited.strip()) > 20:
-                        RAM.save_edited_file(fname, edited)
+                    if addition and len(addition.strip()) > 15:
+                        merged_file = f"{ftext.rstrip()}\n\n{addition.strip()}\n"
+                        RAM.save_edited_file(fname, merged_file)
                 except Exception:
                     pass
+
 
         elif fname and not ftext:
             state.internal_thoughts.append(f"[Навигатор] ИИ запросила заглушку `{fname}` — синтезирую.")
