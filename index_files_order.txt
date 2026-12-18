@@ -8,3 +8,7 @@
 - `README*.md` / `docs/*.md` → документация верхнего уровня: принципы работы, сценарии запуска, описание структур данных.  
 
 Если нужно, в следующем шаге добавлю уточнённый порядок именно под ваш текущий
+
+learned_experience_map.txt
+book_sociology_others.txt
+book_sociology_ethics.txt
