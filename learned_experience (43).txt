@@ -353,3 +353,8 @@
 • [2026-12-17 16:08:13] Такт диалога:
     — Пользователь: пока по дефолту
     — Идео-админ: Хорошо: по умолчанию — правило «мягко направляй, но не дави». Я буду держать приоритет ясности и полезности, и лишь слегка подталкивать к более сильному действию, если вижу, что от этого тебе станет проще и устойчивее.
+
+странная заметка ниже. поясни.
+This model uses the paid balance only. This request needs about $0.0002 available. That is more than your paid balance. [Top up](<https://enter.pollinations.ai/top-up?ref=agent_low_balance_topup>).
+
+If this isn’t your Pollinations account, contact whoever runs the app or service you’re using.
